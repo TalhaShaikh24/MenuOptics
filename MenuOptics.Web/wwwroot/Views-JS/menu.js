@@ -80,7 +80,6 @@ function initializeIngredientsSelects() {
         }
     });
 }
-
 function setupIngredientsSelect(selectId, modalId, detailsId, costInputId) {
     $(selectId).select2({
         data: ingredientsWithPrices,
@@ -149,7 +148,6 @@ function initializeRecipesSelects() {
         }
     });
 }
-
 function setupRecipesSelect(selectId, modalId, detailsId, costInputId) {
     $(selectId).select2({
         data: recipesWithPrices,
@@ -193,7 +191,6 @@ function buildUomOptionsHtml(baseUnit, selectedUnit) {
 
     return optionsHtml;
 }
-
 function updateIngredientPrice(row, detailsId, costInputId) {
     const quantityInput = row.find('input[name^="ingredient_quantity_"]');
     const uomSelect = row.find('select[name^="ingredient_uom_"]');
@@ -217,7 +214,6 @@ function updateIngredientPrice(row, detailsId, costInputId) {
 
     updateTotalCost(detailsId, costInputId);
 }
-
 function updateRecipePrice($quantityInput, detailsId, costInputId) {
     const recipeId = $quantityInput.attr('name').split('_')[2];
     const quantity = parseFloat($quantityInput.val()) || 0;
@@ -792,6 +788,10 @@ function refreshMenuGrid() {
 
                     const hasPriceChanged = item.cost != item.currentCost && item.ingredients?.some(i => i.oldPrice != null && i.oldPrice != i.currentPrice);
                     const isCostHigh = item.currentCost > item.cost;
+
+                    var modifiedOn = '';
+                    modifiedOn = item.modifiedOn == null ? '' : `<span class="status-badge pending has-tooltip" style="margin-bottom:10px" data-tooltip="Last Updated On: ${DateFormatter.formatWithComma(item.modifiedOn)}"><i class="fas fa-calendar"></i>${DateFormatter.formatWithComma(item.modifiedOn)}</span>`
+
                     
                     const row = `
                     <div class="menu-item-card" data-category="${item.categoryId}">
@@ -805,6 +805,7 @@ function refreshMenuGrid() {
                             <div class="item-header">
                                 <div class="item-info">
                                     <h3>${item.name}</h3>
+                                    ${modifiedOn}
                                     <p class="item-description">${item.description}</p>
                                     <div class="item-meta">
                                         <span class="category-tag">${item.categoryName}</span>

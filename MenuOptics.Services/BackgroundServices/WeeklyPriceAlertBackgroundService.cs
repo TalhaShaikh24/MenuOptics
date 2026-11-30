@@ -33,7 +33,7 @@ namespace MenuOptics.Services.BackgroundServices
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             _logger.LogInformation(
-                "WeeklyPriceAlertBackgroundService initialized. Scheduled for every Monday at 05:00 UTC.");
+                "WeeklyPriceAlertBackgroundService initialized. Scheduled for every Monday at 13:00 UTC.");
 
             while (!stoppingToken.IsCancellationRequested)
             {
@@ -180,7 +180,7 @@ namespace MenuOptics.Services.BackgroundServices
 
         public static DateTime GetNextMondayRunTime(DateTime fromUtc)
         {
-            const int targetHourUtc = 5;
+            const int targetHourUtc = 13;
 
             int daysUntilMonday =
                 ((int)DayOfWeek.Monday - (int)fromUtc.DayOfWeek + 7) % 7;

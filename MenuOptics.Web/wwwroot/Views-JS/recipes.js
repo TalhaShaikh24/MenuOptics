@@ -96,11 +96,16 @@ function initRecipeTable() {
         columns: [
             {
                 data: 'name',
+                width: '120px',
                 render: function (name, type, row) {
                     const item = row;
+                    var modifiedOn = '';
+                    modifiedOn = item.modifiedOn == null ? '' : `<span class="status-badge pending has-tooltip" data-tooltip="Last Updated On: ${DateFormatter.formatWithComma(item.modifiedOn)}"><i class="fas fa-calendar"></i>${DateFormatter.formatWithComma(item.modifiedOn)}</span>`
+
                     return `
                             <div class="recipe-info">
                                 <p class="recipe-name">${item.name}</p>
+                                ${modifiedOn}
                             </div>`;
                 }
             },
@@ -114,6 +119,7 @@ function initRecipeTable() {
             },
             {
                 data: 'size',
+                width: '60px',
                 render: function (size, type, row) {
                     const item = row;
                     return `
@@ -124,6 +130,7 @@ function initRecipeTable() {
             },
             {
                 data: 'cost',
+                width: '70px',
                 render: function (cost, type, row) {
                     const item = row;
                     const hasPriceChanged = item.cost != item.currentCost && item.ingredients?.some(i => i.oldPrice != null && i.oldPrice != i.currentPrice);
