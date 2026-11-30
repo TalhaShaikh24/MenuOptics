@@ -13,5 +13,7 @@ namespace MenuOptics.Services
         Task<ResponseDto> CheckUserAsync(CheckUserDTO model);
         Task<ResponseDto> SendOtpAsync(SendOtpDTO model);
         Task<ResponseDto> VerifyOtpAsync(VerifyOtpDTO model);
+        Task<ResponseDto> ForgotPasswordAsync(string email);
+        Task<ResponseDto> ResetPasswordAsync(ResetPasswordDTO model);
     }
 }

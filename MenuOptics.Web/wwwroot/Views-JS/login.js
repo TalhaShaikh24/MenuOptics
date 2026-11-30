@@ -231,9 +231,14 @@ $(document).ready(function () {
         });
     });
 
-    $('#forgotPasswordLink').on('click', function (e) {
+    $('#forgotPasswordLink, #forgotPasswordStep1Link').on('click', function (e) {
         e.preventDefault();
-        window.location.href = '/User/ForgotPassword';
+        var identifier = $.trim($('#confirmedIdentifier').val() || $('#loginIdentifier').val());
+        var url = '/User/ForgotPassword';
+        if (identifier) {
+            url += '?email=' + encodeURIComponent(identifier);
+        }
+        window.location.href = url;
     });
 
     function updateCompleteSetupState() {

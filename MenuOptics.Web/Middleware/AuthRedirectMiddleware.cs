@@ -12,6 +12,7 @@ namespace MenuOptics.Middleware
             "/Home/Index",
             "/User/Login",
             "/User/Logout",
+            "/User/ForgotPassword",
             "/User/AccessDenied",
             "/UserApi/Login",
             "/api/UserApi/Login",

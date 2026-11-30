@@ -28,6 +28,12 @@ namespace MenuOptics.Controllers
             return View();
         }
 
+        [AllowAnonymous]
+        public IActionResult ForgotPassword()
+        {
+            return View();
+        }
+
         public IActionResult Logout()
         {
             Response.Cookies.Delete("JwtToken", new CookieOptions { Path = "/" });

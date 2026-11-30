@@ -293,6 +293,32 @@ namespace MenuOptics.Controllers.Api
             return StatusCode(responseData.Status, responseData);
         }
 
+        [AllowAnonymous]
+        [HttpPost("ForgotPassword")]
+        public async Task<IActionResult> ForgotPassword([FromBody] string email)
+        {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ModelStateErrorResponse());
+            }
+
+            var responseData = await _authService.ForgotPasswordAsync(email);
+            return StatusCode(responseData.Status, responseData);
+        }
+
+        [AllowAnonymous]
+        [HttpPost("ResetPassword")]
+        public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDTO model)
+        {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ModelStateErrorResponse());
+            }
+
+            var responseData = await _authService.ResetPasswordAsync(model);
+            return StatusCode(responseData.Status, responseData);
+        }
+
         public class PlanRequest
         {
             public string? Plan { get; set; }

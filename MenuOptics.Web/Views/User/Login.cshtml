@@ -68,6 +68,7 @@
 
             <div class="form-footer">
                 <p>Don't have an account? <a href="@Url.Action("Register", "User")">Sign up here</a></p>
+                <p style="margin-top: 6px;"><a href="@Url.Action("ForgotPassword", "User")" class="forgot-password" id="forgotPasswordStep1Link">Forgot Password?</a></p>
             </div>
         </div>
 
@@ -108,7 +109,7 @@
                     <span class="checkmark"></span>
                     Remember me
                 </label>
-                <a style="display:none!important" href="#" class="forgot-password" id="forgotPasswordLink">Forgot Password?</a>
+                <a href="#" class="forgot-password" id="forgotPasswordLink">Forgot Password?</a>
             </div>
 
             <!-- Hidden field carries the username resolved from CheckEmail -->

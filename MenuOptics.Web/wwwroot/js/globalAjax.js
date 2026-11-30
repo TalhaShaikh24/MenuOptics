@@ -150,7 +150,8 @@ function executeAjaxRequest({
 
             // ── 401: Session / Token expired — auto logout ─────────────────
             const isLoginRequest = (url && url.toLowerCase().includes('/login')) || 
-                (window.location.pathname.toLowerCase().includes('/user/login'));
+                (window.location.pathname.toLowerCase().includes('/user/login')) ||
+                (window.location.pathname.toLowerCase().includes('/user/forgotpassword'));
 
             
             if (statusCode === 401 && !isLoginRequest) {

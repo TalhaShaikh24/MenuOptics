@@ -11,6 +11,7 @@ using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using MenuOptics.Models.DTOs;
+using MenuOptics.Services.EmailTemplates;
 
 namespace MenuOptics.Services
 {
@@ -422,6 +423,140 @@ namespace MenuOptics.Services
                 ResponseDto.Status = 500;
                 ResponseDto.ResponseMsg = $"{ex.Message}";
                 return ResponseDto;
+            }
+            finally
+            {
+                connection.Close();
+            }
+        }
+
+        public async Task<ResponseDto> ForgotPasswordAsync(string email)
+        {
+            var responseDto = new ResponseDto();
+            using var connection = _context.CreateConnection();
+            connection.Open();
+            try
+            {
+                var checkParams = new DynamicParameters();
+                checkParams.Add("@Username", email.Trim());
+                checkParams.Add("@Action", "CHECK_USER");
+
+                var result = await connection.QueryFirstOrDefaultAsync<dynamic>(
+                    "sp_Auth", checkParams, commandType: CommandType.StoredProcedure);
+
+                if (result == null)
+                {
+                    responseDto.Status = 404;
+                    responseDto.ResponseMsg = "No account found with that email or username.";
+                    return responseDto;
+                }
+
+                int userId = (int)result.UserId;
+
+                var selectParams = new DynamicParameters();
+                selectParams.Add("@UserId", userId);
+                selectParams.Add("@Action", "SELECT");
+
+                var user = await connection.QueryFirstOrDefaultAsync<GetUserDTO>(
+                    "sp_UserCRUD", selectParams, commandType: CommandType.StoredProcedure);
+
+                if (user == null || string.IsNullOrWhiteSpace(user.Email))
+                {
+                    responseDto.Status = 400;
+                    responseDto.ResponseMsg = "This account does not have a valid email address configured.";
+                    return responseDto;
+                }
+
+                if (!user.IsActive)
+                {
+                    responseDto.Status = 403;
+                    responseDto.ResponseMsg = "Your account is currently inactive. Please contact support.";
+                    return responseDto;
+                }
+
+                var otp = Random.Shared.Next(100000, 1000000).ToString();
+
+                var otpParams = new DynamicParameters();
+                otpParams.Add("@UserId", userId);
+                otpParams.Add("@OtpCode", otp);
+                otpParams.Add("@Action", "INSERT_OTP");
+
+                await connection.ExecuteScalarAsync<int>(
+                    "sp_OtpCRUD", otpParams, commandType: CommandType.StoredProcedure);
+
+                var baseUrl = _configuration["ApiBaseUrl"] ?? "https://connect.menuoptics.com";
+
+                var htmlBody = ForgotPasswordEmailTemplate.Build(user.FirstName, otp, baseUrl);
+                await _emailService.SendEmailAsync(user.Email, "Reset Your Menu Optics Password", htmlBody);
+
+                responseDto.Status = 200;
+                responseDto.ResponseMsg = "A 6-digit verification code has been sent to your email.";
+                responseDto.Data = new { UserId = userId };
+                return responseDto;
+            }
+            catch (SqlException sqlEx)
+            {
+                responseDto.Status = 400;
+                responseDto.ResponseMsg = sqlEx.Message;
+                return responseDto;
+            }
+            catch (Exception ex)
+            {
+                responseDto.Status = 500;
+                responseDto.ResponseMsg = ex.Message;
+                return responseDto;
+            }
+            finally
+            {
+                connection.Close();
+            }
+        }
+
+        public async Task<ResponseDto> ResetPasswordAsync(ResetPasswordDTO model)
+        {
+            var responseDto = new ResponseDto();
+            using var connection = _context.CreateConnection();
+            connection.Open();
+            try
+            {
+                var otpParams = new DynamicParameters();
+                otpParams.Add("@UserId", model.UserId);
+                otpParams.Add("@OtpCode", model.Otp.Trim());
+                otpParams.Add("@Action", "VERIFY_OTP");
+
+                var isValid = await connection.ExecuteScalarAsync<int>(
+                    "sp_OtpCRUD", otpParams, commandType: CommandType.StoredProcedure);
+
+                if (isValid != 1)
+                {
+                    responseDto.Status = 400;
+                    responseDto.ResponseMsg = "Invalid or expired verification code.";
+                    return responseDto;
+                }
+
+                var updateParams = new DynamicParameters();
+                updateParams.Add("@UserId", model.UserId);
+                updateParams.Add("@PasswordHash", BCrypt.Net.BCrypt.HashPassword(model.NewPassword));
+                updateParams.Add("@Action", "RESET_PASSWORD");
+
+                await connection.ExecuteAsync(
+                    "sp_UserCRUD", updateParams, commandType: CommandType.StoredProcedure);
+
+                responseDto.Status = 200;
+                responseDto.ResponseMsg = "Your password has been reset successfully. You can now sign in.";
+                return responseDto;
+            }
+            catch (SqlException sqlEx)
+            {
+                responseDto.Status = 400;
+                responseDto.ResponseMsg = sqlEx.Message;
+                return responseDto;
+            }
+            catch (Exception ex)
+            {
+                responseDto.Status = 500;
+                responseDto.ResponseMsg = ex.Message;
+                return responseDto;
             }
             finally
             {
