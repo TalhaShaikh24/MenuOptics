@@ -40,9 +40,9 @@ $(document).ready(function () {
                 }
             },
             {
-                data: 'roles',
-                render: function (roles, type, row) {
-                    return `<span class="role-badge ${row?.roles?.toLowerCase()}">${row?.roles}</span>`;
+                data: 'role',
+                render: function (role, type, row) {
+                    return `<span class="role-badge ${row?.role?.toLowerCase()}">${row?.role}</span>`;
                 }
             },
             {

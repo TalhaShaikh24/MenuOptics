@@ -139,6 +139,7 @@ namespace MenuOptics.Models
     public class ExtractedMenuDto
     {
         public string? RestaurantName { get; set; }
+        public string? RestaurantLogo { get; set; }
         public string? Tagline { get; set; }
         public List<ExtractedMenuSectionDto> Sections { get; set; } = new();
     }

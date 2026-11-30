@@ -7,7 +7,7 @@ namespace MenuOptics.Services
     {
         Task<ResponseDto> GetSubscriptionDetailsAsync(int effectiveUserId, int actualUserId, bool isParent);
         Task<ResponseDto> CancelSubscriptionAsync(int effectiveUserId, int actualUserId, bool isParent);
-        Task<ResponseDto> CreateCheckoutSessionAsync(int effectiveUserId, string plan, string requestBaseUrl);
+        Task<ResponseDto> CreateCheckoutSessionAsync(int effectiveUserId, string requestBaseUrl);
         Task<ResponseDto> RetryPaymentAsync(int effectiveUserId, int actualUserId, bool isParent, string requestBaseUrl);
     }
 }

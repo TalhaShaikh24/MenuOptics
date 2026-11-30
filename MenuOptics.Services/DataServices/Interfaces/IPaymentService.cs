@@ -4,7 +4,7 @@ namespace MenuOptics.Services
 {
     public interface IPaymentService
     {
-        (string SessionId, string? Url) CreateCheckoutSession(string? plan, int userId);
+        (string SessionId, string? Url) CreateCheckoutSession(int userId);
         Task<ResponseDto> PaymentSuccessAsync(string? sessionId, string? userId);
     }
 }

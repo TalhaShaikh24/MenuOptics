@@ -170,6 +170,10 @@ namespace MenuOptics.Services
                 var audit = await CallClaudeMenuPdfAuditAsync(anthropicApiKey!, mediaType, request.Base64Data, restaurantName);
                 audit.FileName = request.FileName;
                 audit.AnalyzedDate = DateTime.UtcNow.ToString("MMM dd, yyyy HH:mm UTC");
+                if (audit.ExtractedMenu != null && !string.IsNullOrWhiteSpace(user?.ProfilePic))
+                {
+                    audit.ExtractedMenu.RestaurantLogo = user.ProfilePic;
+                }
 
                 responseDto.Status = 200;
                 responseDto.ResponseMsg = "Menu design audit generated successfully.";
@@ -626,6 +630,7 @@ JSON Output Schema required:
                 var menu = new ExtractedMenuDto
                 {
                     RestaurantName = restaurantName,
+                    RestaurantLogo = user?.ProfilePic,
                     Sections = menuItems
                         .GroupBy(i => string.IsNullOrWhiteSpace(i.CategoryName) ? "Menu" : i.CategoryName)
                         .Select(g => new ExtractedMenuSectionDto
@@ -634,7 +639,7 @@ JSON Output Schema required:
                             Items = g.Select(i => new ExtractedMenuItemDto
                             {
                                 Name = i.Name,
-                                Description = i.Description,
+                                Description = null,
                                 PriceText = i.SellingPrice > 0 ? i.SellingPrice.ToString("0.00") : "",
                                 IngredientsUsed = (i.Ingredients ?? new List<GetMenuItemIngredientDTO>())
                                     .Select(x => (x.IngredientName ?? "").Trim())
@@ -1001,7 +1006,7 @@ Return ONLY a valid JSON object (no markdown, no commentary):
 Rules:
 - Every dish's main ingredients must come from the provided lists. Basic pantry staples (salt, pepper, cooking oil, flour, sugar, water) may be assumed, but never build a dish around a main ingredient that was not provided.
 - Organize the dishes into clear menu sections (for example Starters, Mains, Grill, Sides, Desserts, Drinks) — use only sections that fit the ingredients. If an ingredient group has a meaningful name, its dishes may sit under that name.
-- Create 3-6 dishes per ingredient group. Each dish: an appealing name, a realistic price as a plain number with NO currency symbol (e.g. 249 or 12.50), and a Description written as a DIRECTION — one flowing line that tells how the dish is prepared, using its ingredients with cooking verbs and the cooking sequence, in exactly this style: 'bistro shrimp sautéed in garlic butter and white wine, then baked with mozzarella cheese and garlic bread'. The direction MUST explicitly name at least two of the dish's own ingredients. Just the direction line — no label, no bullet points.
+- Create 3-6 dishes per ingredient group. Each dish: an appealing name, a realistic price as a plain number with NO currency symbol (e.g. 249 or 12.50), and a short, appetizing guest-facing Description (8-16 words) tailored to the dish title — inviting and descriptive without listing raw ingredients or kitchen prep steps.
 - IngredientsUsed (per dish): the dish's main ingredients, copied from the provided lists — names only, without any amounts.
 - RestaurantName: use the restaurant name if one is given; otherwise invent a short, fitting name for the place based on the ingredients.
 - Tagline: one short inviting line for under the menu name, built around 2-3 of the star ingredients provided (e.g. 'Built around fresh shrimp, garlic and mozzarella').
@@ -1096,9 +1101,6 @@ Rules:
 
                     var direction = string.IsNullOrWhiteSpace(i.Description) ? "" : i.Description.Trim();
 
-                    // Guarantee: the direction must name the dish's ingredients.
-                    direction = EnsureIngredientsNamed(direction, used);
-
                     items.Add(new ExtractedMenuItemDto
                     {
                         Name = i.Name.Trim(),
@@ -1187,15 +1189,11 @@ Rules:
                 digest.AppendLine($"{n + 1}. [{section}] {item.Name} | ingredients: {ings} | kitchen notes: {current}");
             }
 
-            string systemPrompt = @"You are a menu copywriter for restaurants. For every dish in the list, write its DIRECTION — the one flowing line printed under the dish name on the guest menu.
-
-Style — exactly like this example: 'bistro shrimp sautéed in garlic butter and white wine, then baked with mozzarella cheese and garlic bread'.
+            string systemPrompt = @"You are a menu copywriter for restaurants. For every dish in the list, write a short, appetizing guest-facing description (8-16 words) tailored to the dish title.
 
 Rules:
-- One line per dish, about 15-35 words, appetizing, written for guests: how the dish is prepared, with cooking verbs and the cooking sequence.
-- The line MUST name the dish's key ingredients: use its ingredient list when one is given (name at least two of them); when no list is given, name the ingredients the dish is defined by (the ones in its name and kind).
-- The 'kitchen notes' are INTERNAL prep instructions — mine them only for true facts about the dish (real ingredients, real cooking methods). NEVER copy their style: no equipment timings ('microwave for 1 min', 'oven for 4 mins'), no plating or station instructions ('transfer to a rectangular plate', 'place filled bowl'), no abbreviations or shorthand.
-- Do not invent a different dish, and do not add a main ingredient the dish does not have.
+- One concise, inviting sentence per dish tailored to its title and category (e.g., 'Golden, crispy perfection served warm with our signature house dipping sauce.').
+- Do NOT list raw recipe ingredients, quantities, or kitchen prep/cooking steps.
 - Return ONLY a valid JSON object (no markdown, no commentary), one entry per dish with the SAME Index numbers as the input:
 { ""Directions"": [ { ""Index"": 1, ""Direction"": """" } ] }";
 
@@ -1260,9 +1258,7 @@ Rules:
                 var (item, _) = work[n];
                 if (byIndex.TryGetValue(n + 1, out var direction))
                 {
-                    // Same guarantee as the AI-chef flow: the ingredients must
-                    // actually appear in the line, woven in by the server if not.
-                    item.Description = EnsureIngredientsNamed(direction, item.IngredientsUsed ?? new List<string>());
+                    item.Description = direction;
                 }
             }
         }

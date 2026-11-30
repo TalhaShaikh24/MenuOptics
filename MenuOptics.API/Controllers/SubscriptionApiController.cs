@@ -104,7 +104,7 @@ namespace MenuOptics.Controllers.Api
             }
 
             var plan = string.IsNullOrWhiteSpace(dto?.Plan) ? "professional" : dto.Plan;
-            var response = await _subscriptionService.CreateCheckoutSessionAsync(EffectiveUserId, plan, RequestBaseUrl);
+            var response = await _subscriptionService.CreateCheckoutSessionAsync(EffectiveUserId, RequestBaseUrl);
             return StatusCode(response.Status, response);
         }
 

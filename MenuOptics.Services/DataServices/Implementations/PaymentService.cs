@@ -23,19 +23,13 @@ namespace MenuOptics.Services
             _httpContextAccessor = httpContextAccessor;
         }
 
-        public (string SessionId, string? Url) CreateCheckoutSession(string? plan, int userId)
+        public (string SessionId, string? Url) CreateCheckoutSession(int userId)
         {
             var stripeKey = _configuration["Stripe:SecretKey"];
             StripeConfiguration.ApiKey = stripeKey;
 
-            var starterPrice = _configuration["Stripe:StarterPriceId"];
-            var proPrice = _configuration["Stripe:ProfessionalPriceId"];
 
-            var priceId = (plan?.ToLower()) switch
-            {
-                "starter" => starterPrice,
-                _ => proPrice
-            };
+            var priceId = _configuration["Stripe:StarterPriceId"];
 
             // Dynamically resolve client Web Base URL from Origin or Referer header
             var httpContext = _httpContextAccessor.HttpContext;

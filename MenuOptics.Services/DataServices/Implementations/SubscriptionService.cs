@@ -222,21 +222,14 @@ namespace MenuOptics.Services
             }
         }
 
-        public async Task<ResponseDto> CreateCheckoutSessionAsync(int effectiveUserId, string plan, string requestBaseUrl)
+        public async Task<ResponseDto> CreateCheckoutSessionAsync(int effectiveUserId, string requestBaseUrl)
         {
             var responseDto = new ResponseDto();
 
             try
             {
-                var normalizedPlan = string.IsNullOrWhiteSpace(plan) ? "professional" : plan.ToLower();
-                var proPrice = _configuration["Stripe:ProfessionalPriceId"] ?? "price_1Rt2LNKR3yBF1l8f4ww3GlNh";
-                var starterPrice = _configuration["Stripe:StarterPriceId"] ?? proPrice;
 
-                var priceId = normalizedPlan switch
-                {
-                    "starter" => starterPrice,
-                    _ => proPrice
-                };
+                var priceId = _configuration["Stripe:StarterPriceId"];
 
                 var webBaseUrl = (!string.IsNullOrWhiteSpace(requestBaseUrl) && !requestBaseUrl.Contains("7104"))
                     ? requestBaseUrl.TrimEnd('/')
@@ -260,8 +253,9 @@ namespace MenuOptics.Services
                     Metadata = new Dictionary<string, string>
                     {
                         { "UserId", effectiveUserId.ToString() },
-                        { "Plan", normalizedPlan }
+                        { "Plan", "starter" }
                     },
+                    AllowPromotionCodes = true,
                     SuccessUrl = successUrl,
                     CancelUrl = cancelUrl,
                 };
@@ -310,7 +304,7 @@ namespace MenuOptics.Services
                     "sp_UserCRUD", parameters, commandType: CommandType.StoredProcedure);
 
                 var plan = user.SubscriptionType ?? "starter";
-                return await CreateCheckoutSessionAsync(effectiveUserId, plan, requestBaseUrl);
+                return await CreateCheckoutSessionAsync(effectiveUserId, requestBaseUrl);
             }
             catch (SqlException sqlEx)
             {

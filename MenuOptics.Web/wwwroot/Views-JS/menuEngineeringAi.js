@@ -10,9 +10,20 @@ let auditProgress = null;
 let currentDesignMenu = null;
 let currentDesignTemplate = 'midnight';
 let currentDesignFormat = 'single';
+let currentPageSize = { preset: 'auto', widthMm: 210, heightMm: 297, unit: 'mm' };
+let currentDesignLogoDataUrl = null;
 let aiDesignSpecs = {}; // 'ai0'... -> { name, tagline, template } for AI-generated designs
 let currentDesignSource = null; // 'upload' | 'system' | 'manual'
 let lastDesignImageUrl = null;
+
+const PAGE_SIZE_PRESETS = {
+    auto:   { label: 'Auto',   widthMm: null,  heightMm: null },
+    a4:     { label: 'A4',     widthMm: 210,   heightMm: 297 },
+    letter: { label: 'Letter', widthMm: 215.9, heightMm: 279.4 },
+    legal:  { label: 'Legal',  widthMm: 215.9, heightMm: 355.6 },
+    a3:     { label: 'A3',     widthMm: 297,   heightMm: 420 },
+    custom: { label: 'Custom', widthMm: 210,   heightMm: 297 }
+};
 
 // TEMPORARY (client request, 2026-11-04): the 'Menu Design & Psychology'
 // section is hidden in the report POPUP too. Set to true to restore it.
@@ -430,6 +441,9 @@ function buildMenuAuditModal() {
 
                 <div id="menuAuditManualState" style="display: none;">
                     <div class="ai-section-box" style="max-width: 720px; margin: 8px auto 0; text-align: left;">
+                        <div style="margin-bottom: 10px;">
+                            <button type="button" class="btn btn-outline btn-sm btnGoBackMenuChoice"><i class="fa-solid fa-arrow-left"></i> Go Back</button>
+                        </div>
                         <div class="ai-section-title"><i class="fas fa-carrot" style="color: #f08d11;"></i> Enter Your Ingredients</div>
                         <p style="font-size: 13px; color: #374151; margin: 0 0 12px;">Add a group (for example Menu 1, or Proteins), then list its ingredients one row at a time. Our AI chef analyzes them and creates a complete menu of dishes — with descriptions and prices — ready to design.</p>
                         <label style="font-size: 12px; font-weight: 600; color: #374151;">Restaurant name (optional — the AI can name it)</label>
@@ -483,6 +497,45 @@ $(document).on('click', '.design-format-btn', function () {
     currentDesignFormat = $(this).data('format');
     drawRecreatedMenu();
 });
+
+$(document).on('click', '.design-pagesize-btn', function () {
+    const preset = $(this).data('pagesize');
+    currentPageSize.preset = preset;
+    if (preset === 'custom') {
+        $('#customPageSizeInputs').css('display', 'inline-flex');
+        applyCustomPageSizeFromInputs();
+    } else {
+        $('#customPageSizeInputs').hide();
+        const spec = PAGE_SIZE_PRESETS[preset] || PAGE_SIZE_PRESETS.auto;
+        currentPageSize.widthMm = spec.widthMm;
+        currentPageSize.heightMm = spec.heightMm;
+        drawRecreatedMenu();
+    }
+});
+
+$(document).on('click', '#btnApplyCustomPageSize', function () {
+    currentPageSize.preset = 'custom';
+    applyCustomPageSizeFromInputs();
+});
+
+$(document).on('click', '.btnGoBackMenuChoice', function () {
+    openNewMenuAuditModal();
+});
+
+function applyCustomPageSizeFromInputs() {
+    const w = parseFloat($('#customPageWidth').val());
+    const h = parseFloat($('#customPageHeight').val());
+    const unit = $('#customPageUnit').val() || 'mm';
+    if (isNaN(w) || isNaN(h) || w <= 0 || h <= 0) {
+        showNotification('Please enter valid positive width and height values.', 'error');
+        return;
+    }
+    const factor = unit === 'in' ? 25.4 : 1;
+    currentPageSize.unit = unit;
+    currentPageSize.widthMm = Math.round(w * factor * 10) / 10;
+    currentPageSize.heightMm = Math.round(h * factor * 10) / 10;
+    drawRecreatedMenu();
+}
 
 $(document).on('click', '#btnDownloadRecreatedMenu', function () {
     downloadRecreatedMenuImage();
@@ -813,6 +866,63 @@ function paintFormatButtons() {
     });
 }
 
+function paintPageSizeButtons() {
+    $('.design-pagesize-btn').each(function () {
+        const active = $(this).data('pagesize') === currentPageSize.preset;
+        $(this).css({ 'border-color': active ? '#f08d11' : '#d1d5db', 'background': active ? '#fff7e8' : '#ffffff', 'font-weight': active ? '700' : '400' });
+    });
+}
+
+function getRestaurantLogoUrl() {
+    const raw = (currentDesignMenu && currentDesignMenu.restaurantLogo) || localStorage.getItem('profilePic') || '';
+    const trimmed = String(raw).trim();
+    if (!trimmed || trimmed === 'null' || trimmed === 'undefined') return null;
+    if (/^(https?:|data:|blob:)/i.test(trimmed)) return trimmed;
+    const base = (typeof imageBaseUrl !== 'undefined' && imageBaseUrl) ? String(imageBaseUrl).replace(/\/+$/, '') : '';
+    return base ? `${base}/${trimmed.replace(/^\/+/, '')}` : trimmed;
+}
+
+async function preloadDesignLogo() {
+    let url = getRestaurantLogoUrl();
+    if (!url) {
+        try {
+            const resp = await new Promise((resolve) => {
+                ajaxRequest({
+                    url: '/api/UserApi/GetCurrentUser',
+                    method: 'GET',
+                    showMessage: false,
+                    onSuccess: (r) => resolve(r),
+                    onError: () => resolve(null)
+                });
+            });
+            const pic = resp && resp.data && resp.data.profilePic;
+            if (pic && String(pic).trim() && String(pic) !== 'null') {
+                localStorage.setItem('profilePic', pic);
+                if (currentDesignMenu) currentDesignMenu.restaurantLogo = pic;
+                url = getRestaurantLogoUrl();
+                if ($('#recreatedMenuSheet').length) {
+                    $('#recreatedMenuPreview').html(buildMenuSheetHtml());
+                }
+            }
+        } catch { /* ignore */ }
+    }
+    if (!url) {
+        currentDesignLogoDataUrl = null;
+        return;
+    }
+    try {
+        const dataUrl = await getImageAsPngBase64(url);
+        if (dataUrl) {
+            currentDesignLogoDataUrl = dataUrl;
+            if ($('#recreatedMenuSheet').length) {
+                $('#recreatedMenuPreview').html(buildMenuSheetHtml());
+            }
+        }
+    } catch {
+        currentDesignLogoDataUrl = null;
+    }
+}
+
 // ---------- Rendering: styles x formats (built-in + AI designs) ----------
 
 function renderMenuDesignSection() {
@@ -824,28 +934,56 @@ function renderMenuDesignSection() {
     }
 
     const fromUpload = !!currentMenuPdfAudit;
+    const customW = currentPageSize.unit === 'in'
+        ? (Math.round((currentPageSize.widthMm || 210) / 25.4 * 10) / 10)
+        : (currentPageSize.widthMm || 210);
+    const customH = currentPageSize.unit === 'in'
+        ? (Math.round((currentPageSize.heightMm || 297) / 25.4 * 10) / 10)
+        : (currentPageSize.heightMm || 297);
+
     $('#menuDesignSection').html(`
-    <button type="button" class="btn btn-outline" id="btnxyz" onClick="openNewMenuAuditModal()"><i class="fa-solid fa-arrow-left"></i> Go Back</button>
-        <div class="ai-section-box" style="border-left: 4px solid #d4a24e; margin-top: 20px;">
+        ${!fromUpload ? `<button type="button" class="btn btn-outline btn-sm btnGoBackMenuChoice"><i class="fa-solid fa-arrow-left"></i> Go Back</button>` : ''}
+        <div class="ai-section-box" style="border-left: 4px solid #d4a24e; margin-top: ${!fromUpload ? '14px' : '20px'};">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
                 <div>
                     <div class="ai-section-title" style="margin-bottom: 2px;"><i class="fas fa-wand-magic-sparkles" style="color: #d4a24e;"></i> Your Menu, Recreated — Premium Design</div>
-                    <p style="font-size: 12.5px; color: #6b7280; margin: 0;">Generated from ${fromUpload ? 'your uploaded menu' : 'your menu items'}. Pick a style and a format — or let AI invent fresh designs.</p>
+                    <p style="font-size: 12.5px; color: #6b7280; margin: 0;">Generated from ${fromUpload ? 'your uploaded menu' : 'your menu items'}. Pick a style, format, and page size — or let AI invent fresh designs.</p>
                 </div>
                 <button type="button" class="btn btn-ai-gradient btn-sm" id="btnAiDesignVariations"><i class="fas fa-wand-magic-sparkles"></i> Generate AI Variations</button>
             </div>
             <div style="background: #f9fafb; border: 1px solid #eef0f2; border-radius: 10px; padding: 12px 14px; margin-top: 14px; display: flex; flex-direction: column; gap: 10px;">
                 <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-                    <span style="font-size: 11px; font-weight: 700; color: #9ca3af; letter-spacing: 1.2px; width: 54px; flex-shrink: 0;">STYLE</span>
+                    <span style="font-size: 11px; font-weight: 700; color: #9ca3af; letter-spacing: 1.2px; width: 68px; flex-shrink: 0;">STYLE</span>
                     <div id="designStyleButtons" style="display: flex; gap: 8px; flex-wrap: wrap;"></div>
                 </div>
                 <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-                    <span style="font-size: 11px; font-weight: 700; color: #9ca3af; letter-spacing: 1.2px; width: 54px; flex-shrink: 0;">FORMAT</span>
+                    <span style="font-size: 11px; font-weight: 700; color: #9ca3af; letter-spacing: 1.2px; width: 68px; flex-shrink: 0;">FORMAT</span>
                     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                         <button type="button" class="btn btn-outline btn-sm design-format-btn" data-format="single">Single Page</button>
                         <button type="button" class="btn btn-outline btn-sm design-format-btn" data-format="booklet">Booklet</button>
                         <button type="button" class="btn btn-outline btn-sm design-format-btn" data-format="trifold">Tri-Fold</button>
                         <button type="button" class="btn btn-outline btn-sm design-format-btn" data-format="fourfold">Four-Fold</button>
+                    </div>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                    <span style="font-size: 11px; font-weight: 700; color: #9ca3af; letter-spacing: 1.2px; width: 68px; flex-shrink: 0;">PAGE SIZE</span>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                        <button type="button" class="btn btn-outline btn-sm design-pagesize-btn" data-pagesize="auto">Auto</button>
+                        <button type="button" class="btn btn-outline btn-sm design-pagesize-btn" data-pagesize="a4">A4</button>
+                        <button type="button" class="btn btn-outline btn-sm design-pagesize-btn" data-pagesize="letter">Letter</button>
+                        <button type="button" class="btn btn-outline btn-sm design-pagesize-btn" data-pagesize="legal">Legal</button>
+                        <button type="button" class="btn btn-outline btn-sm design-pagesize-btn" data-pagesize="a3">A3</button>
+                        <button type="button" class="btn btn-outline btn-sm design-pagesize-btn" data-pagesize="custom">Custom</button>
+                        <div id="customPageSizeInputs" style="display: ${currentPageSize.preset === 'custom' ? 'inline-flex' : 'none'}; gap: 6px; align-items: center; margin-left: 4px; flex-wrap: wrap;">
+                            <input type="number" id="customPageWidth" min="50" step="0.1" value="${customW}" placeholder="Width" style="width: 70px; padding: 4px 7px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 12.5px;">
+                            <span style="font-size: 12px; color: #6b7280;">&times;</span>
+                            <input type="number" id="customPageHeight" min="50" step="0.1" value="${customH}" placeholder="Height" style="width: 70px; padding: 4px 7px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 12.5px;">
+                            <select id="customPageUnit" style="padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 12.5px; background: #fff;">
+                                <option value="mm" ${currentPageSize.unit === 'mm' ? 'selected' : ''}>mm</option>
+                                <option value="in" ${currentPageSize.unit === 'in' ? 'selected' : ''}>in</option>
+                            </select>
+                            <button type="button" class="btn btn-primary btn-sm" id="btnApplyCustomPageSize">Apply</button>
+                        </div>
                     </div>
                     <span style="flex: 1;"></span>
                     <button type="button" class="btn btn-outline btn-sm" id="btnOpenDesignEditor"><i class="fas fa-pen-to-square"></i> Full Editor</button>
@@ -858,6 +996,7 @@ function renderMenuDesignSection() {
             <div id="recreatedMenuPreview" style="overflow: auto; margin-top: 14px;"></div>
         </div>
     `);
+    preloadDesignLogo();
     drawRecreatedMenu();
 }
 
@@ -879,6 +1018,32 @@ function distributeSections(sections, panelCount) {
     return panels;
 }
 
+function buildDummyDishText(dishName, sectionName) {
+    const title = (dishName || 'House Special').trim();
+    const lc = `${title} ${sectionName || ''}`.toLowerCase();
+    if (/dip|nachos|wings|bite|starter|appetizer|fries/.test(lc))
+        return `Freshly prepared ${title}, served hot and golden with our signature house accompaniment.`;
+    if (/soup|chowder|bisque|broth/.test(lc))
+        return `Slow-simmered ${title}, rich and comforting, finished fresh for the table.`;
+    if (/salad|bowl|greens/.test(lc))
+        return `Crisp, vibrant ${title} tossed to order for a bright, refreshing bite.`;
+    if (/burger|sandwich|wrap|panini|sub|slider/.test(lc))
+        return `Handcrafted ${title}, layered fresh to order and served warm on artisan bread.`;
+    if (/pasta|spaghetti|alfredo|penne|ravioli|lasagna|risotto/.test(lc))
+        return `Classic ${title}, prepared al dente and finished in a rich, velvety house sauce.`;
+    if (/steak|ribeye|sirloin|filet|grill|bbq|chop|roast/.test(lc))
+        return `Flame-seared ${title}, seasoned to perfection and rested for bold, savory flavor.`;
+    if (/salmon|shrimp|fish|seafood|crab|lobster|tuna|calamari/.test(lc))
+        return `Delicately prepared ${title}, bright, tender, and finished with chef's signature touch.`;
+    if (/pizza|flatbread|calzone/.test(lc))
+        return `Stone-baked ${title} on a crisp golden crust, served bubbling hot from the oven.`;
+    if (/cake|pie|tart|brownie|sundae|dessert|cheesecake|sweet|ice cream/.test(lc))
+        return `Indulgent ${title}, crafted fresh in-house for a sweet, memorable finish.`;
+    if (/coffee|tea|latte|juice|smoothie|soda|cocktail|mocktail|drink|beverage|wine|beer/.test(lc))
+        return `Refreshing ${title}, poured chilled and balanced to pair effortlessly with your meal.`;
+    return `Signature ${title}, thoughtfully prepared to order with classic house craftsmanship.`;
+}
+
 function menuSectionHtml(sec, t, compact) {
     const titleSize = compact ? 16.5 : 21;
     const nameSize = compact ? 13.5 : 15.5;
@@ -892,17 +1057,20 @@ function menuSectionHtml(sec, t, compact) {
            </div>`
         : `<div style="height: 2px; background: ${t.accent}; opacity: 0.55; margin: 8px ${align === 'center' ? 'auto' : '0'} 5px; width: 100px;"></div>`;
     const itemRow = (it) => {
+        const descText = (it.description && it.description.trim())
+            ? it.description.trim()
+            : buildDummyDishText(it.name, sec.name);
         if (t.priceStyle === 'below') {
             return `<div style="padding: 6px 2px;">
                 <div style="font-family: ${t.body}; font-size: ${nameSize}px; font-weight: 600; color: ${t.ink};">${escapeHtml(it.name || '')}</div>
                 ${it.priceText ? `<div style="font-family: ${t.body}; font-size: ${priceSize}px; font-weight: 700; color: ${t.price};">${escapeHtml(it.priceText)}</div>` : ''}
-                ${it.description ? `<div style="font-size: ${compact ? 11 : 12}px; color: ${t.sub}; font-style: italic; margin-top: 1px;">${escapeHtml(it.description)}</div>` : ''}
+                ${descText ? `<div style="font-size: ${compact ? 11 : 12}px; color: ${t.sub}; font-style: italic; margin-top: 1px;">${escapeHtml(descText)}</div>` : ''}
             </div>`;
         }
         return `<div style="display: flex; align-items: baseline; gap: 8px; padding: 6px 2px;">
             <div>
                 <span style="font-family: ${t.body}; font-size: ${nameSize}px; font-weight: 600; color: ${t.ink};">${escapeHtml(it.name || '')}</span>
-                ${it.description ? `<div style="font-size: ${compact ? 11 : 12}px; color: ${t.sub}; font-style: italic; margin-top: 1px;">${escapeHtml(it.description)}</div>` : ''}
+                ${descText ? `<div style="font-size: ${compact ? 11 : 12}px; color: ${t.sub}; font-style: italic; margin-top: 1px;">${escapeHtml(descText)}</div>` : ''}
             </div>
             <div style="flex: 1; ${t.priceStyle === 'dots' ? `border-bottom: 2px dotted ${t.divider};` : ''}"></div>
             <div style="font-family: ${t.body}; font-size: ${priceSize}px; font-weight: 700; color: ${t.price}; white-space: nowrap;">${escapeHtml(it.priceText || '')}</div>
@@ -925,8 +1093,14 @@ function buildMenuSheetHtml() {
     const panels = distributeSections(menu.sections || [], panelCount);
     const align = t.align === 'left' ? 'left' : 'center';
     const frameCss = t.frame === 'single' ? `border: 3px solid ${t.accent};` : t.frame === 'double' ? `border: 7px double ${t.accent};` : '';
+    const logoSrc = currentDesignLogoDataUrl || getRestaurantLogoUrl();
+    const hasCustomPageSize = currentPageSize.preset !== 'auto' && currentPageSize.widthMm > 0 && currentPageSize.heightMm > 0;
+    const sheetSizeCss = hasCustomPageSize
+        ? `width: ${currentPageSize.widthMm}mm; min-height: ${currentPageSize.heightMm}mm; max-width: none; box-sizing: border-box;`
+        : '';
 
     const header = `<div style="text-align: ${align};">
+        ${logoSrc ? `<div style="margin-bottom: 10px; ${align === 'center' ? 'text-align: center;' : ''}"><img src="${escapeHtml(logoSrc)}" alt="Restaurant Logo" style="max-height: 64px; max-width: 150px; object-fit: contain; border-radius: 8px; display: inline-block;" /></div>` : ''}
         ${t.ornament ? `<div style="color: ${t.accent}; font-size: 17px; letter-spacing: 10px; margin-bottom: 4px;">${escapeHtml(t.ornament)}${escapeHtml(t.ornament)}${escapeHtml(t.ornament)}</div>` : ''}
         <div style="font-family: ${t.head}; font-size: 12.5px; letter-spacing: 5px; color: ${t.sub}; text-transform: uppercase;">Welcome to</div>
         <div style="font-family: ${t.head}; font-size: 31px; font-weight: 700; color: ${t.ink}; margin-top: 4px;">${escapeHtml(menu.restaurantName || 'Our Restaurant')}</div>
@@ -936,8 +1110,14 @@ function buildMenuSheetHtml() {
     const footer = `<div style="text-align: center; margin-top: 28px; font-size: 11.5px; letter-spacing: 2px; color: ${t.sub};">THANK YOU — PLEASE COME AGAIN</div>`;
 
     if (fmt === 'booklet') {
-        return `<div id="recreatedMenuSheet" style="display: flex; gap: 18px; justify-content: center; align-items: stretch;">
-            ${panels.map((secs, i) => `<div style="background: ${t.bg}; padding: 30px 26px 22px; border-radius: 6px; width: 400px; box-shadow: 0 6px 18px rgba(0,0,0,0.18); display: flex; flex-direction: column; ${frameCss}">
+        const pageSizeCss = hasCustomPageSize
+            ? `width: ${currentPageSize.widthMm}mm; min-height: ${currentPageSize.heightMm}mm; box-sizing: border-box;`
+            : 'width: 100%; box-sizing: border-box;';
+        const bookletWrapCss = hasCustomPageSize
+            ? 'display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: stretch; width: fit-content; margin: 0 auto;'
+            : 'display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: stretch; max-width: 840px; margin: 0 auto;';
+        return `<div id="recreatedMenuSheet" style="${bookletWrapCss}">
+            ${panels.map((secs, i) => `<div style="background: ${t.bg}; padding: 30px 26px 22px; border-radius: 6px; ${pageSizeCss} min-width: 0; box-shadow: 0 6px 18px rgba(0,0,0,0.18); display: flex; flex-direction: column; ${frameCss}">
                 ${i === 0 ? header : `<div style="text-align: center; font-family: ${t.head}; font-size: 12px; letter-spacing: 4px; color: ${t.sub}; text-transform: uppercase;">${escapeHtml(menu.restaurantName || 'Menu')}</div>`}
                 <div style="flex: 1;">${secs.map(s => menuSectionHtml(s, t, true)).join('')}</div>
                 <div style="text-align: center; font-size: 11px; color: ${t.sub}; margin-top: 16px;">— ${i + 1} —</div>
@@ -945,17 +1125,23 @@ function buildMenuSheetHtml() {
         </div>`;
     }
     if (panelCount > 1) {
-        return `<div id="recreatedMenuSheet" style="background: ${t.bg}; padding: 30px 10px 24px; border-radius: 6px; max-width: 1150px; margin: 0 auto; ${frameCss}">
+        const multiSizeCss = hasCustomPageSize
+            ? sheetSizeCss
+            : 'max-width: 1150px;';
+        return `<div id="recreatedMenuSheet" style="background: ${t.bg}; padding: 30px 10px 24px; border-radius: 6px; margin: 0 auto; display: flex; flex-direction: column; ${multiSizeCss} ${frameCss}">
             ${header}
-            <div style="display: flex; align-items: stretch; margin-top: 6px;">
-                ${panels.map((secs, i) => `<div style="flex: 1; padding: 0 18px; ${i > 0 ? `border-left: 2px dashed ${t.divider};` : ''}">${secs.map(s => menuSectionHtml(s, t, true)).join('') || `<div style="text-align: center; color: ${t.sub}; font-size: 12px; padding-top: 34px;">—</div>`}</div>`).join('')}
+            <div style="display: grid; grid-template-columns: repeat(${panelCount}, minmax(0, 1fr)); align-items: stretch; margin-top: 6px; flex: 1;">
+                ${panels.map((secs, i) => `<div style="min-width: 0; box-sizing: border-box; padding: 0 18px; ${i > 0 ? `border-left: 2px dashed ${t.divider};` : ''}">${secs.map(s => menuSectionHtml(s, t, true)).join('') || `<div style="text-align: center; color: ${t.sub}; font-size: 12px; padding-top: 34px;">—</div>`}</div>`).join('')}
             </div>
             ${footer}
         </div>`;
     }
-    return `<div id="recreatedMenuSheet" style="background: ${t.bg}; padding: 38px 42px 30px; border-radius: 6px; max-width: 760px; margin: 0 auto; ${frameCss}">
+    const singleSizeCss = hasCustomPageSize
+        ? sheetSizeCss
+        : 'max-width: 760px;';
+    return `<div id="recreatedMenuSheet" style="background: ${t.bg}; padding: 38px 42px 30px; border-radius: 6px; margin: 0 auto; display: flex; flex-direction: column; ${singleSizeCss} ${frameCss}">
         ${header}
-        ${panels[0].map(s => menuSectionHtml(s, t, false)).join('')}
+        <div style="flex: 1;">${panels[0].map(s => menuSectionHtml(s, t, false)).join('')}</div>
         ${footer}
     </div>`;
 }
@@ -965,6 +1151,7 @@ function drawRecreatedMenu() {
     renderStyleButtons();
     $('#recreatedMenuPreview').html(buildMenuSheetHtml());
     paintFormatButtons();
+    paintPageSizeButtons();
 }
 
 // Opens the current design on a NEW page where every text on the menu is
@@ -1030,9 +1217,12 @@ function openDesignEditor() {
         if (!sheet || !window.html2canvas || !window.jspdf) return;
         html2canvas(sheet, { scale: 2, useCORS: true }).then(function (canvas) {
             var img = canvas.toDataURL('image/png');
-            var landscape = canvas.width >= canvas.height;
-            var pageWidth = landscape ? 297 : 210;
-            var pageHeight = pageWidth * canvas.height / canvas.width;
+            var fixedW = ${(currentPageSize.preset !== 'auto' && currentPageSize.widthMm > 0) ? currentPageSize.widthMm : 0};
+            var fixedH = ${(currentPageSize.preset !== 'auto' && currentPageSize.heightMm > 0) ? currentPageSize.heightMm : 0};
+            var useFixed = fixedW > 0 && fixedH > 0;
+            var landscape = useFixed ? (fixedW >= fixedH) : (canvas.width >= canvas.height);
+            var pageWidth = useFixed ? fixedW : (landscape ? 297 : 210);
+            var pageHeight = useFixed ? fixedH : (pageWidth * canvas.height / canvas.width);
             var doc = new window.jspdf.jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'mm', format: [pageWidth, pageHeight] });
             doc.addImage(img, 'PNG', 0, 0, pageWidth, pageHeight);
             doc.save('menu-design.pdf');
@@ -1099,9 +1289,12 @@ async function downloadRecreatedMenuPdf() {
         const canvas = await html2canvas(sheet, { scale: 2, useCORS: true });
         lastDesignImageUrl = canvas.toDataURL('image/png');
         const JsPdf = await loadJsPdf();
-        const landscape = canvas.width >= canvas.height;
-        const pageWidth = landscape ? 297 : 210;
-        const pageHeight = pageWidth * canvas.height / canvas.width;
+        const useFixedSize = currentPageSize.preset !== 'auto' && currentPageSize.widthMm > 0 && currentPageSize.heightMm > 0;
+        const landscape = useFixedSize
+            ? (currentPageSize.widthMm >= currentPageSize.heightMm)
+            : (canvas.width >= canvas.height);
+        const pageWidth = useFixedSize ? currentPageSize.widthMm : (landscape ? 297 : 210);
+        const pageHeight = useFixedSize ? currentPageSize.heightMm : (pageWidth * canvas.height / canvas.width);
         const doc = new JsPdf({ orientation: landscape ? 'landscape' : 'portrait', unit: 'mm', format: [pageWidth, pageHeight] });
         doc.addImage(lastDesignImageUrl, 'PNG', 0, 0, pageWidth, pageHeight);
         doc.save('menu-design.pdf');
@@ -1410,6 +1603,9 @@ function renderMenuPdfAuditSection() {
         </div>`).join('');
 
     const html = `
+        <div style="margin-bottom: 12px;">
+            <button type="button" class="btn btn-outline btn-sm btnGoBackMenuChoice"><i class="fa-solid fa-arrow-left"></i> Go Back</button>
+        </div>
         <div class="ai-section-box" id="aiMenuPdfAuditSection" style="border-left: 4px solid #f08d11;">
             <div class="ai-section-title"><i class="fas fa-file-magnifying-glass" style="color: #f08d11;"></i> Menu Design Audit — From Your Menu File
                 <span class="badge-pill" style="background: ${scoreColor}; color: #fff; margin-left: 8px;">Design Score: ${score}/100</span>

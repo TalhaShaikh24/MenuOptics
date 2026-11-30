@@ -226,7 +226,7 @@ namespace MenuOptics.Controllers.Api
         [HttpPost("CreateCheckoutSession")]
         public IActionResult CreateCheckoutSession([FromBody] PlanRequest request)
         {
-            var (sessionId, url) = _paymentService.CreateCheckoutSession(request.Plan, request.UserId);
+            var (sessionId, url) = _paymentService.CreateCheckoutSession(request.UserId);
             return Ok(new { sessionId, url });
         }
 
