@@ -59,6 +59,8 @@ namespace MenuOptics.Services
                         Quantity = 1,
                     },
                 },
+                AutomaticTax = new SessionAutomaticTaxOptions { Enabled = true },
+                BillingAddressCollection = "required",
                 Metadata = new Dictionary<string, string>
                 {
                     { "UserId", userId.ToString() }
