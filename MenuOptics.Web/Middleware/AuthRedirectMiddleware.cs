@@ -23,6 +23,7 @@ namespace MenuOptics.Middleware
             "/Payment/Success",
             "/Payment/successpayment",
             "/Payment/SuccessPayment",
+            "/Canva/Callback",
             "/Home/TermsAndConditions",
             "/Home/Privacy",
             "/Home/Faq",

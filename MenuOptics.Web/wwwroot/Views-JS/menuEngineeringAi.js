@@ -553,6 +553,10 @@ $(document).on('click', '#btnOpenDesignEditor', function () {
     openDesignEditor();
 });
 
+$(document).on('click', '#btnEditInCanva', function () {
+    editMenuInCanva();
+});
+
 $(document).on('click', '#btnManualMenuEntry', function () {
     openManualEntry();
 });
@@ -911,7 +915,14 @@ async function preloadDesignLogo() {
         return;
     }
     try {
-        const dataUrl = await getImageAsPngBase64(url);
+        let dataUrl = await getImageAsPngBase64(url).catch(() => null);
+        if (!dataUrl) {
+            const proxyRes = await fetch(`/Canva/LogoDataUrl?url=${encodeURIComponent(url)}`, { credentials: 'include' });
+            if (proxyRes.ok) {
+                const json = await proxyRes.json();
+                dataUrl = json && json.dataUrl ? json.dataUrl : null;
+            }
+        }
         if (dataUrl) {
             currentDesignLogoDataUrl = dataUrl;
             if ($('#recreatedMenuSheet').length) {
@@ -986,6 +997,7 @@ function renderMenuDesignSection() {
                         </div>
                     </div>
                     <span style="flex: 1;"></span>
+                    <button type="button" class="btn btn-outline btn-sm" id="btnEditInCanva" style="border-color: #00c4cc; color: #0e7490; font-weight: 600;"><i class="fas fa-palette"></i> Edit in Canva</button>
                     <button type="button" class="btn btn-outline btn-sm" id="btnOpenDesignEditor"><i class="fas fa-pen-to-square"></i> Full Editor</button>
                     <button type="button" class="btn btn-primary btn-sm" id="btnDownloadRecreatedMenu"><i class="fas fa-download"></i> Download PNG</button>
                     <button type="button" class="btn btn-primary btn-sm" id="btnDownloadRecreatedPdf"><i class="fas fa-file-pdf"></i> Download PDF</button>
@@ -1301,6 +1313,330 @@ async function downloadRecreatedMenuPdf() {
         showNotification('Menu design PDF downloaded.', 'success');
     } catch (e) {
         showNotification('Could not generate the PDF in this browser. Please try again.', 'error');
+    }
+}
+
+function cssColorToHex(color) {
+    if (!color) return '#111827';
+    if (color.startsWith('#')) return color;
+    const m = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (!m) return '#111827';
+    const hex = (n) => parseInt(n, 10).toString(16).padStart(2, '0');
+    return `#${hex(m[1])}${hex(m[2])}${hex(m[3])}`;
+}
+
+function buildVectorMenuPdfBase64() {
+    return new Promise((resolve, reject) => {
+        if (typeof pdfMake === 'undefined') {
+            reject(new Error('PDF generator library is not loaded.'));
+            return;
+        }
+        const sheetEl = document.getElementById('recreatedMenuSheet');
+        if (!sheetEl) {
+            reject(new Error('Menu preview is not rendered yet.'));
+            return;
+        }
+
+        const t = getDesignSpec(currentDesignTemplate);
+        const fmt = currentDesignFormat;
+        const panelCount = fmt === 'booklet' ? 2 : fmt === 'trifold' ? 3 : fmt === 'fourfold' ? 4 : 1;
+        const mmToPt = 2.83465;
+        const pxToPt = 0.75;
+
+        const pageElements = fmt === 'booklet'
+            ? Array.from(sheetEl.children)
+            : [sheetEl];
+
+        const firstRect = pageElements[0].getBoundingClientRect();
+        if (!firstRect.width || !firstRect.height) {
+            reject(new Error('Menu preview has zero dimensions.'));
+            return;
+        }
+
+        let pageW = Math.round(firstRect.width * pxToPt);
+        let pageH = Math.round(firstRect.height * pxToPt);
+        let scale = pxToPt;
+
+        if (currentPageSize.preset !== 'auto' && currentPageSize.widthMm > 0 && currentPageSize.heightMm > 0) {
+            pageW = Math.round(currentPageSize.widthMm * mmToPt);
+            pageH = Math.round(currentPageSize.heightMm * mmToPt);
+            scale = pageW / firstRect.width;
+        }
+
+        const pageSize = { width: pageW, height: pageH };
+        const pageBackgrounds = [];
+        const content = [];
+
+        pageElements.forEach((pageEl, pageIdx) => {
+            const pRect = pageEl.getBoundingClientRect();
+            const bgCanvas = [
+                { type: 'rect', x: 0, y: 0, w: pageW, h: pageH, color: t.bg }
+            ];
+
+            if (t.frame === 'single' || t.frame === 'double') {
+                bgCanvas.push({
+                    type: 'rect',
+                    x: 8,
+                    y: 8,
+                    w: pageW - 16,
+                    h: pageH - 16,
+                    lineWidth: t.frame === 'double' ? 3 : 2,
+                    lineColor: t.accent
+                });
+            }
+
+            if (fmt !== 'booklet' && panelCount > 1) {
+                const foldGrid = Array.from(pageEl.children).find(c => getComputedStyle(c).display === 'grid');
+                if (foldGrid) {
+                    Array.from(foldGrid.children).forEach((col, i) => {
+                        if (i > 0) {
+                            const cRect = col.getBoundingClientRect();
+                            const x = (cRect.left - pRect.left) * scale;
+                            const y1 = (cRect.top - pRect.top) * scale;
+                            const y2 = (cRect.bottom - pRect.top) * scale;
+                            bgCanvas.push({
+                                type: 'line',
+                                x1: x,
+                                y1: y1,
+                                x2: x,
+                                y2: y2,
+                                lineWidth: 1.2,
+                                lineColor: t.divider,
+                                dash: { length: 4, space: 4 }
+                            });
+                        }
+                    });
+                }
+            }
+
+            const pageNodes = [];
+            if (pageIdx > 0) {
+                pageNodes.push({ text: '', pageBreak: 'before' });
+            }
+
+            const allEls = pageEl.querySelectorAll('div, span, img');
+            allEls.forEach(el => {
+                const r = el.getBoundingClientRect();
+                if (r.width <= 0 || r.height <= 0) return;
+
+                const x = (r.left - pRect.left) * scale;
+                const y = (r.top - pRect.top) * scale;
+                const w = r.width * scale;
+                const h = r.height * scale;
+
+                if (el.tagName === 'IMG') {
+                    if (currentDesignLogoDataUrl) {
+                        pageNodes.push({
+                            image: currentDesignLogoDataUrl,
+                            width: w,
+                            height: h,
+                            absolutePosition: { x, y }
+                        });
+                    }
+                    return;
+                }
+
+                // Pure horizontal accent divider bars (empty div with height <= 5px and background color)
+                if (el.children.length === 0 && el.textContent.trim().length === 0 && h <= 6 && w > 10) {
+                    const cs = getComputedStyle(el);
+                    if (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') {
+                        bgCanvas.push({
+                            type: 'rect',
+                            x: x,
+                            y: y,
+                            w: w,
+                            h: Math.max(1, h),
+                            color: cssColorToHex(cs.backgroundColor)
+                        });
+                    }
+                    return;
+                }
+
+                // Leaf text nodes
+                if (el.children.length === 0 && el.textContent.trim().length > 0) {
+                    const cs = getComputedStyle(el);
+                    const text = el.textContent.trim();
+                    const fontSize = Math.max(6, parseFloat(cs.fontSize) * scale);
+                    const isBold = cs.fontWeight === 'bold' || parseInt(cs.fontWeight, 10) >= 600;
+                    const isItalic = cs.fontStyle === 'italic';
+                    const color = cssColorToHex(cs.color);
+                    const textAlign = cs.textAlign === 'center' ? 'center' : (cs.textAlign === 'right' ? 'right' : 'left');
+                    const isSingleLine = r.height <= parseFloat(cs.fontSize) * 1.6;
+
+                    pageNodes.push({
+                        table: {
+                            widths: [Math.ceil(w + 4)],
+                            body: [[{
+                                text: text,
+                                fontSize: fontSize,
+                                bold: isBold,
+                                italics: isItalic,
+                                color: color,
+                                alignment: textAlign,
+                                noWrap: isSingleLine,
+                                border: [false, false, false, false]
+                            }]]
+                        },
+                        layout: {
+                            hLineWidth: () => 0,
+                            vLineWidth: () => 0,
+                            paddingLeft: () => 0,
+                            paddingRight: () => 0,
+                            paddingTop: () => 0,
+                            paddingBottom: () => 0
+                        },
+                        absolutePosition: { x, y }
+                    });
+                }
+            });
+
+            pageBackgrounds.push(bgCanvas);
+            content.push(...pageNodes);
+        });
+
+        const docDef = {
+            pageSize,
+            pageMargins: [0, 0, 0, 0],
+            background: function (currentPage) {
+                return { canvas: pageBackgrounds[currentPage - 1] || [{ type: 'rect', x: 0, y: 0, w: pageW, h: pageH, color: t.bg }] };
+            },
+            content
+        };
+
+        try {
+            pdfMake.createPdf(docDef).getBase64(b64 => resolve(b64));
+        } catch (err) {
+            reject(err);
+        }
+    });
+}
+
+function connectCanvaPopup() {
+    return new Promise((resolve, reject) => {
+        const pendingId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : ('canva_' + Date.now() + '_' + Math.random().toString(36).slice(2));
+        const w = 540, h = 700;
+        const left = Math.max(0, Math.round((window.screen.width - w) / 2));
+        const top = Math.max(0, Math.round((window.screen.height - h) / 2));
+        const popup = window.open(`/Canva/Connect?pendingId=${encodeURIComponent(pendingId)}`, 'CanvaOAuthPopup', `width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes`);
+
+        if (!popup) {
+            reject(new Error('Please allow pop-ups for this site to connect your Canva account.'));
+            return;
+        }
+
+        let settled = false;
+        const cleanup = () => {
+            window.removeEventListener('message', onMessage);
+            clearInterval(pollTimer);
+        };
+
+        const finishSuccess = async (token) => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            try {
+                if (token) {
+                    sessionStorage.setItem('canvaProtectedToken', token);
+                    await fetch('/Canva/SaveToken', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify({ token })
+                    }).catch(() => {});
+                }
+                resolve(token || true);
+            } catch (err) {
+                reject(err);
+            }
+        };
+
+        const finishError = (msg) => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            reject(new Error(msg || 'Canva authorization was cancelled.'));
+        };
+
+        const onMessage = (event) => {
+            if (!event.data || (event.data.type !== 'canva-connected' && event.data.type !== 'canva-error')) return;
+            if (event.data.type === 'canva-error') finishError(event.data.error);
+            else finishSuccess(event.data.token);
+        };
+
+        window.addEventListener('message', onMessage);
+
+        const pollTimer = setInterval(async () => {
+            if (settled) return;
+            try {
+                const res = await fetch(`/Canva/PollAuth?pendingId=${encodeURIComponent(pendingId)}`, { credentials: 'include' });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.ready) {
+                        if (data.success) await finishSuccess(data.token);
+                        else finishError(data.error);
+                        return;
+                    }
+                }
+            } catch { /* ignore transient poll errors */ }
+
+            if (popup.closed && !settled) {
+                finishError('Canva sign-in window was closed before completing authorization.');
+            }
+        }, 800);
+    });
+}
+
+async function editMenuInCanva() {
+    if (!currentDesignMenu) return;
+    const $btn = $('#btnEditInCanva');
+    const originalHtml = $btn.html();
+    $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Opening Canva...');
+
+    try {
+        let canvaToken = sessionStorage.getItem('canvaProtectedToken') || '';
+        const statusRes = await fetch('/Canva/Status', { credentials: 'include' });
+        const statusJson = statusRes.ok ? await statusRes.json() : { connected: false };
+        if (!statusJson.connected && !canvaToken) {
+            const authRes = await connectCanvaPopup();
+            if (typeof authRes === 'string') canvaToken = authRes;
+        }
+
+        if (!currentDesignLogoDataUrl) {
+            await preloadDesignLogo();
+        }
+        const pdfBase64 = await buildVectorMenuPdfBase64();
+        const title = `${currentDesignMenu.restaurantName || 'Menu Optics'} Menu`;
+
+        const sendImport = async () => {
+            return await fetch('/Canva/ImportMenuPdf', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ title, pdfBase64, canvaToken })
+            });
+        };
+
+        let importRes = await sendImport();
+        if (importRes.status === 401) {
+            sessionStorage.removeItem('canvaProtectedToken');
+            const authRes = await connectCanvaPopup();
+            if (typeof authRes === 'string') canvaToken = authRes;
+            importRes = await sendImport();
+        }
+
+        const result = await importRes.json();
+        if (!importRes.ok || !result?.data?.editUrl) {
+            throw new Error(result?.responseMsg || 'Could not import menu into Canva.');
+        }
+
+        window.open(result.data.editUrl, '_blank');
+        showNotification('Menu opened in Canva! You can now edit it directly.', 'success');
+    } catch (err) {
+        showNotification(err?.message || 'Failed to open menu in Canva.', 'error');
+    } finally {
+        $btn.prop('disabled', false).html(originalHtml);
     }
 }
 

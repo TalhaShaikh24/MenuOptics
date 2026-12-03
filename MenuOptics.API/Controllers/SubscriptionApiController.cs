@@ -12,11 +12,11 @@ namespace MenuOptics.Controllers.Api
     [Authorize]
     public class SubscriptionApiController : ControllerBase
     {
-        private readonly ISubscriptionService _subscriptionService;
+        private readonly IStripeService _stripeService;
 
-        public SubscriptionApiController(ISubscriptionService subscriptionService)
+        public SubscriptionApiController(IStripeService stripeService)
         {
-            _subscriptionService = subscriptionService;
+            _stripeService = stripeService;
         }
 
         private int EffectiveUserId => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0");
@@ -62,7 +62,7 @@ namespace MenuOptics.Controllers.Api
                 });
             }
 
-            var response = await _subscriptionService.GetSubscriptionDetailsAsync(EffectiveUserId, ActualUserId, IsParent);
+            var response = await _stripeService.GetSubscriptionDetailsAsync(EffectiveUserId, ActualUserId, IsParent);
             return StatusCode(response.Status, response);
         }
 
@@ -78,7 +78,7 @@ namespace MenuOptics.Controllers.Api
                 });
             }
 
-            var response = await _subscriptionService.CancelSubscriptionAsync(EffectiveUserId, ActualUserId, IsParent);
+            var response = await _stripeService.CancelSubscriptionAsync(EffectiveUserId, ActualUserId, IsParent);
             return StatusCode(response.Status, response);
         }
 
@@ -104,7 +104,7 @@ namespace MenuOptics.Controllers.Api
             }
 
             var plan = string.IsNullOrWhiteSpace(dto?.Plan) ? "professional" : dto.Plan;
-            var response = await _subscriptionService.CreateCheckoutSessionAsync(EffectiveUserId, RequestBaseUrl);
+            var response = await _stripeService.CreateCheckoutSessionAsync(EffectiveUserId, RequestBaseUrl);
             return StatusCode(response.Status, response);
         }
 
@@ -120,7 +120,7 @@ namespace MenuOptics.Controllers.Api
                 });
             }
 
-            var response = await _subscriptionService.RetryPaymentAsync(EffectiveUserId, ActualUserId, IsParent, RequestBaseUrl);
+            var response = await _stripeService.RetryPaymentAsync(EffectiveUserId, ActualUserId, IsParent, RequestBaseUrl);
             return StatusCode(response.Status, response);
         }
     }
