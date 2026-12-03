@@ -50,7 +50,7 @@ builder.Services.AddScoped<MenuOptics.Services.VendorApi.IInventoryService, Menu
 builder.Services.AddScoped<MenuOptics.Services.IIngredientService, MenuOptics.Services.IngredientService>();
 builder.Services.AddScoped<MenuOptics.Services.IInventoryService, MenuOptics.Services.InventoryService>();
 builder.Services.AddScoped<IMenuService, MenuService>();
-builder.Services.AddScoped<IPaymentService, PaymentService>();
+builder.Services.AddScoped<IStripeService, StripeService>();
 builder.Services.AddScoped<IMenuEngineeringInsightsService, MenuEngineeringInsightsService>();
 builder.Services.AddScoped<IPolicyService, PolicyService>();
 builder.Services.AddScoped<IRecipeService, RecipeService>();
@@ -61,7 +61,6 @@ builder.Services.AddScoped<IStripeWebhookService, StripeWebhookService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IPrivateVendorService, PrivateVendorService>();
 builder.Services.AddScoped<IFileUploadService, FileUploadService>();
-builder.Services.AddScoped<ISubscriptionService, SubscriptionService>();
 builder.Services.AddScoped<IMenuAiAnalysisService, MenuAiAnalysisService>();
 builder.Services.AddHostedService<MenuOptics.Services.BackgroundServices.WeeklyPriceAlertBackgroundService>();
 

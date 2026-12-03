@@ -22,6 +22,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 builder.Services.AddControllersWithViews();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient();
+builder.Services.AddMemoryCache();
+builder.Services.AddDataProtection();
+builder.Services.AddScoped<MenuOptics.Web.Services.CanvaApiService>();
 
 // Register the HttpClient named Client for proxying
 builder.Services.AddHttpClient("ApiClient", client =>

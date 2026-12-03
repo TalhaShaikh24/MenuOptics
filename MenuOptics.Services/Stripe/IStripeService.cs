@@ -1,13 +1,13 @@
 using MenuOptics.Models;
-using MenuOptics.Models.DTOs.Subscription;
 
 namespace MenuOptics.Services
 {
-    public interface ISubscriptionService
+    public interface IStripeService
     {
+        Task<ResponseDto> PaymentSuccessAsync(string? sessionId, string? userId);
         Task<ResponseDto> GetSubscriptionDetailsAsync(int effectiveUserId, int actualUserId, bool isParent);
         Task<ResponseDto> CancelSubscriptionAsync(int effectiveUserId, int actualUserId, bool isParent);
-        Task<ResponseDto> CreateCheckoutSessionAsync(int effectiveUserId, string requestBaseUrl);
+        Task<ResponseDto> CreateCheckoutSessionAsync(int userId, string? requestBaseUrl = null, string cancelPath = "/Subscription", bool includePlanMetadata = true);
         Task<ResponseDto> RetryPaymentAsync(int effectiveUserId, int actualUserId, bool isParent, string requestBaseUrl);
     }
 }

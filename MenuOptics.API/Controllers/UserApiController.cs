@@ -15,13 +15,13 @@ namespace MenuOptics.Controllers.Api
     {
         private readonly IUserService _userService;
         private readonly IAuthService _authService;
-        private readonly IPaymentService _paymentService;
+        private readonly IStripeService _stripeService;
 
-        public UserApiController(IUserService userService, IAuthService authService, IPaymentService paymentService)
+        public UserApiController(IUserService userService, IAuthService authService, IStripeService stripeService)
         {
             _userService = userService;
             _authService = authService;
-            _paymentService = paymentService;
+            _stripeService = stripeService;
         }
 
         private int CurrentUserId => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0");
@@ -224,10 +224,19 @@ namespace MenuOptics.Controllers.Api
 
         [AllowAnonymous]
         [HttpPost("CreateCheckoutSession")]
-        public IActionResult CreateCheckoutSession([FromBody] PlanRequest request)
+        public async Task<IActionResult> CreateCheckoutSession([FromBody] PlanRequest request)
         {
-            var (sessionId, url) = _paymentService.CreateCheckoutSession(request.UserId);
-            return Ok(new { sessionId, url });
+            var response = await _stripeService.CreateCheckoutSessionAsync(
+                request.UserId,
+                cancelPath: "/Payment/Cancel",
+                includePlanMetadata: false);
+
+            if (response.Status != 200)
+            {
+                return StatusCode(response.Status, response);
+            }
+
+            return Ok(response.Data);
         }
 
         [AllowAnonymous]

@@ -7,17 +7,17 @@ namespace MenuOptics.Controllers
     [Route("api/[controller]")]
     public class PaymentController : ControllerBase
     {
-        private readonly IPaymentService _paymentService;
+        private readonly IStripeService _stripeService;
 
-        public PaymentController(IPaymentService paymentService)
+        public PaymentController(IStripeService stripeService)
         {
-            _paymentService = paymentService;
+            _stripeService = stripeService;
         }
 
         [HttpGet("successpayment")]
         public async Task<IActionResult> PaymentSuccess([FromQuery] string? session_id, string? user_id)
         {
-            var responseData = await _paymentService.PaymentSuccessAsync(session_id, user_id);
+            var responseData = await _stripeService.PaymentSuccessAsync(session_id, user_id);
             return StatusCode(responseData.Status, responseData);
         }
     }

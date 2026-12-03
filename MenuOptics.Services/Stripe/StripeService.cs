@@ -3,6 +3,7 @@ using MenuOptics.Data;
 using MenuOptics.Models;
 using MenuOptics.Models.DTOs.Subscription;
 using MenuOptics.Models.Enums;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Stripe;
 using Stripe.Checkout;
@@ -11,17 +12,92 @@ using System.Data.SqlClient;
 
 namespace MenuOptics.Services
 {
-    public class SubscriptionService : ISubscriptionService
+    public class StripeService : IStripeService
     {
         private readonly DapperContext _context;
         private readonly IConfiguration _configuration;
+        private readonly IHttpContextAccessor _httpContextAccessor;
 
-        public SubscriptionService(DapperContext context, IConfiguration configuration)
+        public StripeService(DapperContext context, IConfiguration configuration, IHttpContextAccessor httpContextAccessor)
         {
             _context = context;
             _configuration = configuration;
-            var stripeKey = _configuration["Stripe:SecretKey"];
-            StripeConfiguration.ApiKey = stripeKey;
+            _httpContextAccessor = httpContextAccessor;
+            StripeConfiguration.ApiKey = _configuration["Stripe:SecretKey"];
+        }
+
+        public async Task<ResponseDto> PaymentSuccessAsync(string? sessionId, string? userId)
+        {
+            var responseDto = new ResponseDto();
+            try
+            {
+                StripeConfiguration.ApiKey = _configuration["Stripe:SecretKey"];
+
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    responseDto.Status = 400;
+                    responseDto.ResponseMsg = "Session ID is missing.";
+                    return responseDto;
+                }
+
+                var session = await new SessionService().GetAsync(sessionId);
+
+                string status = PaymentStatus.Active.ToString();
+                if (!string.IsNullOrEmpty(session.SubscriptionId))
+                {
+                    var subscription = await new Stripe.SubscriptionService().GetAsync(session.SubscriptionId);
+                    status = (subscription.Status == "active" || subscription.Status == "trialing")
+                        ? PaymentStatus.Active.ToString()
+                        : PaymentStatus.Pending.ToString();
+                }
+
+                if (string.IsNullOrEmpty(userId) && session.Metadata != null && session.Metadata.TryGetValue("UserId", out var metaUserId))
+                {
+                    userId = metaUserId;
+                }
+
+                if (string.IsNullOrEmpty(userId))
+                {
+                    responseDto.Status = 400;
+                    responseDto.ResponseMsg = "User ID not found in request or session metadata.";
+                    return responseDto;
+                }
+
+                using var connection = _context.CreateConnection();
+                connection.Open();
+                try
+                {
+                    var parameters = new DynamicParameters();
+                    parameters.Add("@UserId", Convert.ToInt32(userId));
+                    parameters.Add("@StripeCustomerId", session.CustomerId);
+                    parameters.Add("@StripeSubscriptionId", session.SubscriptionId);
+                    parameters.Add("@SubscriptionStatus", status);
+                    parameters.Add("@Action", "UPDATE_SUBSCRIPTION");
+
+                    await connection.ExecuteAsync("sp_UserCRUD", parameters, commandType: CommandType.StoredProcedure);
+
+                    responseDto.Status = 200;
+                    responseDto.ResponseMsg = "Subscription updated successfully.";
+                    responseDto.Data = new { UserId = Convert.ToInt32(userId), SubscriptionStatus = status };
+                    return responseDto;
+                }
+                finally
+                {
+                    connection.Close();
+                }
+            }
+            catch (SqlException sqlEx)
+            {
+                responseDto.Status = 400;
+                responseDto.ResponseMsg = sqlEx.Message;
+                return responseDto;
+            }
+            catch (Exception ex)
+            {
+                responseDto.Status = 500;
+                responseDto.ResponseMsg = $"{ex.Message}";
+                return responseDto;
+            }
         }
 
         public async Task<ResponseDto> GetSubscriptionDetailsAsync(int effectiveUserId, int actualUserId, bool isParent)
@@ -32,7 +108,6 @@ namespace MenuOptics.Services
 
             try
             {
-                // Fetch effective user (parent restaurant if staff member)
                 var parameters = new DynamicParameters();
                 parameters.Add("@UserId", effectiveUserId);
                 parameters.Add("@Action", "SELECT");
@@ -40,7 +115,6 @@ namespace MenuOptics.Services
                 var user = await connection.QueryFirstOrDefaultAsync<GetUserDTO>(
                     "sp_UserCRUD", parameters, commandType: CommandType.StoredProcedure);
 
-                // If actual user is a staff member, fetch parent name for context
                 string? parentRestaurantName = null;
                 if (!isParent && user.RestaurantName != null)
                 {
@@ -63,7 +137,6 @@ namespace MenuOptics.Services
                                            string.Equals(user.SubscriptionStatus, PaymentStatus.Trialing.ToString(), StringComparison.OrdinalIgnoreCase)
                 };
 
-                // Retrieve live Stripe subscription details if subscription ID is present
                 if (!string.IsNullOrEmpty(user.StripeSubscriptionId))
                 {
                     try
@@ -100,7 +173,6 @@ namespace MenuOptics.Services
                                 dto.PaymentMethodLast4 = pm.Card.Last4;
                             }
 
-                            // Sync status if different
                             var mappedStatus = MapStripeStatus(stripeSub.Status);
                             if (!string.Equals(user.SubscriptionStatus, mappedStatus, StringComparison.OrdinalIgnoreCase))
                             {
@@ -174,12 +246,10 @@ namespace MenuOptics.Services
                 {
                     try
                     {
-                        var stripeSubService = new Stripe.SubscriptionService();
-                        await stripeSubService.CancelAsync(user.StripeSubscriptionId);
+                        await new Stripe.SubscriptionService().CancelAsync(user.StripeSubscriptionId);
                     }
                     catch (StripeException ex)
                     {
-                        // If already canceled in Stripe, proceed to update DB
                         if (!ex.Message.Contains("No such subscription") && !ex.Message.Contains("canceled"))
                         {
                             responseDto.Status = 400;
@@ -222,48 +292,47 @@ namespace MenuOptics.Services
             }
         }
 
-        public async Task<ResponseDto> CreateCheckoutSessionAsync(int effectiveUserId, string requestBaseUrl)
+        public async Task<ResponseDto> CreateCheckoutSessionAsync(
+            int userId,
+            string? requestBaseUrl = null,
+            string cancelPath = "/Subscription",
+            bool includePlanMetadata = true)
         {
             var responseDto = new ResponseDto();
 
             try
             {
+                StripeConfiguration.ApiKey = _configuration["Stripe:SecretKey"];
 
-                var priceId = _configuration["Stripe:StarterPriceId"];
-
-                var webBaseUrl = (!string.IsNullOrWhiteSpace(requestBaseUrl) && !requestBaseUrl.Contains("7104"))
+                string? resolvedBaseUrl = (!string.IsNullOrWhiteSpace(requestBaseUrl) && !requestBaseUrl.Contains("7104"))
                     ? requestBaseUrl.TrimEnd('/')
-                    : (_configuration["WebUrl"] ?? "https://localhost:7103").TrimEnd('/');
+                    : null;
 
-                var successUrl = $"{webBaseUrl}/Payment/successpayment?session_id={{CHECKOUT_SESSION_ID}}&user_id={effectiveUserId}";
-                var cancelUrl = $"{webBaseUrl}/Subscription";
-
-                var options = new SessionCreateOptions
+                if (string.IsNullOrWhiteSpace(resolvedBaseUrl))
                 {
-                    PaymentMethodTypes = new List<string> { "card" },
-                    Mode = "subscription",
-                    LineItems = new List<SessionLineItemOptions>
+                    var httpContext = _httpContextAccessor.HttpContext;
+                    string? origin = httpContext?.Request.Headers["Origin"].FirstOrDefault();
+                    if (string.IsNullOrWhiteSpace(origin))
                     {
-                        new SessionLineItemOptions
+                        var referer = httpContext?.Request.Headers["Referer"].FirstOrDefault();
+                        if (!string.IsNullOrWhiteSpace(referer) && Uri.TryCreate(referer, UriKind.Absolute, out var uri))
                         {
-                            Price = priceId,
-                            Quantity = 1,
-                        },
-                    },
-                    AutomaticTax = new SessionAutomaticTaxOptions { Enabled = true },
-                    BillingAddressCollection = "required",
-                    Metadata = new Dictionary<string, string>
-                    {
-                        { "UserId", effectiveUserId.ToString() },
-                        { "Plan", "starter" }
-                    },
-                    AllowPromotionCodes = true,
-                    SuccessUrl = successUrl,
-                    CancelUrl = cancelUrl,
-                };
+                            origin = $"{uri.Scheme}://{uri.Authority}";
+                        }
+                    }
+                    resolvedBaseUrl = !string.IsNullOrWhiteSpace(origin)
+                        ? origin.TrimEnd('/')
+                        : (_configuration["WebUrl"] ?? "https://localhost:7103").TrimEnd('/');
+                }
 
-                var service = new SessionService();
-                var session = await service.CreateAsync(options);
+                var normalizedCancelPath = cancelPath.StartsWith('/') ? cancelPath : "/" + cancelPath;
+                var options = BuildSubscriptionSessionOptions(
+                    userId,
+                    $"{resolvedBaseUrl}/Payment/successpayment?session_id={{CHECKOUT_SESSION_ID}}&user_id={userId}",
+                    $"{resolvedBaseUrl}{normalizedCancelPath}",
+                    includePlanMetadata);
+
+                var session = await new SessionService().CreateAsync(options);
 
                 responseDto.Status = 200;
                 responseDto.ResponseMsg = "Checkout session created successfully.";
@@ -305,7 +374,7 @@ namespace MenuOptics.Services
                 var user = await connection.QueryFirstOrDefaultAsync<GetUserDTO>(
                     "sp_UserCRUD", parameters, commandType: CommandType.StoredProcedure);
 
-                var plan = user.SubscriptionType ?? "starter";
+                _ = user.SubscriptionType ?? "starter";
                 return await CreateCheckoutSessionAsync(effectiveUserId, requestBaseUrl);
             }
             catch (SqlException sqlEx)
@@ -324,6 +393,38 @@ namespace MenuOptics.Services
             {
                 connection.Close();
             }
+        }
+
+        private SessionCreateOptions BuildSubscriptionSessionOptions(int userId, string successUrl, string cancelUrl, bool includePlanMetadata)
+        {
+            var metadata = new Dictionary<string, string>
+            {
+                { "UserId", userId.ToString() }
+            };
+            if (includePlanMetadata)
+            {
+                metadata["Plan"] = "starter";
+            }
+
+            return new SessionCreateOptions
+            {
+                PaymentMethodTypes = new List<string> { "card" },
+                Mode = "subscription",
+                LineItems = new List<SessionLineItemOptions>
+                {
+                    new SessionLineItemOptions
+                    {
+                        Price = _configuration["Stripe:StarterPriceId"],
+                        Quantity = 1,
+                    },
+                },
+                AutomaticTax = new SessionAutomaticTaxOptions { Enabled = true },
+                BillingAddressCollection = "required",
+                Metadata = metadata,
+                AllowPromotionCodes = true,
+                SuccessUrl = successUrl,
+                CancelUrl = cancelUrl,
+            };
         }
 
         private static string MapStripeStatus(string? stripeStatus)
