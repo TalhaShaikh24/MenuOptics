@@ -20,10 +20,6 @@ $(document).ready(function () {
     $('#btnRenewSubscription').on('click', function () {
         renewSubscription();
     });
-
-    $('#btnRetryPaymentAlert').on('click', function () {
-        retryPayment();
-    });
 });
 
 function loadSubscriptionDetails() {
@@ -48,11 +44,12 @@ function loadSubscriptionDetails() {
 
 function renewSubscription() {
     const btn = $('#btnRenewSubscription');
+    const endpoint = btn.data('endpoint') || '/api/SubscriptionApi/CreateCheckout';
     const originalHtml = btn.html();
     btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Preparing Checkout...');
 
     $.ajax({
-        url: '/api/SubscriptionApi/Renew',
+        url: endpoint,
         type: 'POST',
         contentType: 'application/json',
         data: JSON.stringify({ plan: 'professional' }),
@@ -71,30 +68,6 @@ function renewSubscription() {
         error: function (xhr) {
             btn.prop('disabled', false).html(originalHtml);
             const errorMsg = xhr.responseJSON?.responseMsg || 'Error creating checkout session.';
-            showNotification(errorMsg, 'error');
-        }
-    });
-}
-
-function retryPayment() {
-    const btn = $('#btnRetryPaymentAlert');
-    btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Processing...');
-
-    $.ajax({
-        url: '/api/SubscriptionApi/RetryPayment',
-        type: 'POST',
-        contentType: 'application/json',
-        success: function (response) {
-            if (response && response.status === 200 && response.data && response.data.url) {
-                window.location.href = response.data.url;
-            } else {
-                btn.prop('disabled', false).html('<i class="fas fa-credit-card"></i> Pay Now / Reactivate');
-                showNotification(response?.responseMsg || 'Failed to initialize payment retry.', 'error');
-            }
-        },
-        error: function (xhr) {
-            btn.prop('disabled', false).html('<i class="fas fa-credit-card"></i> Pay Now / Reactivate');
-            const errorMsg = xhr.responseJSON?.responseMsg || 'Error initializing payment retry.';
             showNotification(errorMsg, 'error');
         }
     });
@@ -129,48 +102,94 @@ function cancelSubscription() {
 }
 
 function renderSubscription(data) {
+
     const status = (data.subscriptionStatus || 'Pending').toLowerCase();
-    const isActive = data.isActiveSubscription;
 
     const $statusText = $('#statStatusText');
     const $statusIcon = $('#statStatusIcon');
     $statusIcon.removeClass('active inactive expiring pending');
 
-    if (status === 'active' || status === 'trialing') {
-        $statusText.text(status === 'trialing' ? 'Trialing' : 'Active').css('color', '#059669');
-        $statusIcon.addClass('active').html('<i class="fas fa-check-circle"></i>');
-        $('#statStatusSub').text('All features unlocked');
-        $('#paymentAlertCard').hide();
-        $('#btnCancelSubscription').show();
-        $('#btnRenewSubscription').hide();
-    } else if (status === 'pastdue' || status === 'unpaid') {
-        $statusText.text('Past Due').css('color', '#d97706');
-        $statusIcon.addClass('expiring').html('<i class="fas fa-exclamation-circle"></i>');
-        $('#statStatusSub').text('Payment past due');
-        showAlertBanner('Payment Past Due', 'Your recent subscription payment could not be processed. Please retry payment to avoid service interruption.');
-        $('#btnCancelSubscription').show();
-        $('#btnRenewSubscription').show().html('<i class="fas fa-credit-card"></i> Pay Now / Update Payment');
-    } else if (status === 'failed' || status === 'expired' || status === 'incomplete_expired') {
-        $statusText.text('Expired').css('color', '#dc2626');
-        $statusIcon.addClass('inactive').html('<i class="fas fa-times-circle"></i>');
-        $('#statStatusSub').text('Subscription inactive');
-        showAlertBanner('Subscription Inactive', 'Your subscription has expired or payment failed. Please reactivate now to regain access.');
-        $('#btnCancelSubscription').hide();
-        $('#btnRenewSubscription').show().html('<i class="fas fa-redo"></i> Reactivate Subscription');
-    } else if (status === 'canceled') {
-        $statusText.text('Canceled').css('color', '#6b7280');
-        $statusIcon.addClass('inactive').html('<i class="fas fa-ban"></i>');
-        $('#statStatusSub').text('Subscription canceled');
-        showAlertBanner('Subscription Canceled', 'Your subscription is currently canceled. Click reactivate to restore full access.');
-        $('#btnCancelSubscription').hide();
-        $('#btnRenewSubscription').show().html('<i class="fas fa-redo"></i> Reactivate Subscription');
+    const statusConfig = {
+        active: {
+            text: 'Active', color: '#059669', iconClass: 'active', iconHtml: '<i class="fas fa-check-circle"></i>',
+            subText: 'All features unlocked', showCancel: true, actionHtml: null, endpoint: null, alert: null
+        },
+        trialing: {
+            text: 'Trialing', color: '#059669', iconClass: 'active', iconHtml: '<i class="fas fa-check-circle"></i>',
+            subText: 'All features unlocked', showCancel: true, actionHtml: null, endpoint: null, alert: null
+        },
+        past_due: {
+            text: 'Past Due', color: '#d97706', iconClass: 'expiring', iconHtml: '<i class="fas fa-exclamation-circle"></i>',
+            subText: 'Payment past due', showCancel: true,
+            actionHtml: '<i class="fas fa-credit-card"></i> Pay Now / Activate',
+            endpoint: '/api/SubscriptionApi/Renew',
+            alert: ['Payment Past Due', 'Your recent subscription payment could not be processed. Please retry payment to avoid service interruption.']
+        },
+        unpaid: {
+            text: 'Past Due', color: '#d97706', iconClass: 'expiring', iconHtml: '<i class="fas fa-exclamation-circle"></i>',
+            subText: 'Payment past due', showCancel: true,
+            actionHtml: '<i class="fas fa-credit-card"></i> Pay Now / Activate',
+            endpoint: '/api/SubscriptionApi/Renew',
+            alert: ['Payment Past Due', 'Your recent subscription payment could not be processed. Please retry payment to avoid service interruption.']
+        },
+        failed: {
+            text: 'Expired', color: '#dc2626', iconClass: 'inactive', iconHtml: '<i class="fas fa-times-circle"></i>',
+            subText: 'Subscription inactive', showCancel: false,
+            actionHtml: '<i class="fas fa-redo"></i> Pay Now / Activate',
+            endpoint: '/api/SubscriptionApi/Renew',
+            alert: ['Subscription Inactive', 'Your subscription has expired or payment failed. Please reactivate now to regain access.']
+        },
+        expired: {
+            text: 'Expired', color: '#dc2626', iconClass: 'inactive', iconHtml: '<i class="fas fa-times-circle"></i>',
+            subText: 'Subscription inactive', showCancel: false,
+            actionHtml: '<i class="fas fa-redo"></i> Pay Now / Reactivate',
+            endpoint: '/api/SubscriptionApi/Renew',
+            alert: ['Subscription Inactive', 'Your subscription has expired or payment failed. Please reactivate now to regain access.']
+        },
+        incomplete_expired: {
+            text: 'Expired', color: '#dc2626', iconClass: 'inactive', iconHtml: '<i class="fas fa-times-circle"></i>',
+            subText: 'Subscription inactive', showCancel: false,
+            actionHtml: '<i class="fas fa-redo"></i> Pay Now / Activate',
+            endpoint: '/api/SubscriptionApi/Renew',
+            alert: ['Subscription Inactive', 'Your subscription has expired or payment failed. Please reactivate now to regain access.']
+        },
+        canceled: {
+            text: 'Canceled', color: '#6b7280', iconClass: 'inactive', iconHtml: '<i class="fas fa-ban"></i>',
+            subText: 'Subscription canceled', showCancel: false,
+            actionHtml: '<i class="fas fa-redo"></i> Pay Now / Activate',
+            endpoint: '/api/SubscriptionApi/Renew',
+            alert: ['Subscription Canceled', 'Your subscription is currently canceled. Click reactivate to restore full access.']
+        }
+    };
+
+    const cfg = statusConfig[status] || {
+        text: 'Pending', color: '#d97706', iconClass: 'pending', iconHtml: '<i class="fas fa-clock"></i>',
+        subText: 'Pending payment', showCancel: false,
+        actionHtml: '<i class="fas fa-credit-card"></i> Pay / Activate',
+        endpoint: '/api/SubscriptionApi/CreateCheckout',
+        alert: ['Pending Activation', 'Please complete payment to activate your restaurant subscription.']
+    };
+
+    $statusText.text(cfg.text).css('color', cfg.color);
+    $statusIcon.addClass(cfg.iconClass).html(cfg.iconHtml);
+    $('#statStatusSub').text(cfg.subText);
+
+    if (cfg.alert) {
+        showAlertBanner(cfg.alert[0], cfg.alert[1]);
     } else {
-        $statusText.text('Pending').css('color', '#d97706');
-        $statusIcon.addClass('pending').html('<i class="fas fa-clock"></i>');
-        $('#statStatusSub').text('Pending payment');
-        showAlertBanner('Pending Activation', 'Please complete payment to activate your restaurant subscription.');
-        $('#btnCancelSubscription').hide();
-        $('#btnRenewSubscription').show().html('<i class="fas fa-credit-card"></i> Complete Payment');
+        $('#paymentAlertCard').hide();
+    }
+
+    const hasStripeIds = Boolean(data.stripeCustomerId || data.stripeSubscriptionId);
+    const checkoutEndpoint = hasStripeIds
+        ? '/api/SubscriptionApi/Renew'
+        : '/api/SubscriptionApi/CreateCheckout';
+
+    $('#btnCancelSubscription').toggle(cfg.showCancel);
+    if (cfg.actionHtml) {
+        $('#btnRenewSubscription').data('endpoint', checkoutEndpoint).show().html(cfg.actionHtml);
+    } else {
+        $('#btnRenewSubscription').removeData('endpoint').hide();
     }
 
     $('#statPlanText').text('Yearly Plan');

@@ -81,12 +81,12 @@
                 <i class="fas fa-exclamation-triangle"></i> Payment Action Required
             </h3>
             <p id="alertMessage" style="margin: 0; color: #6b7280; font-size: 14px;">
-                Your subscription payment could not be processed. Please retry payment to restore full account access.
+                Your subscription payment could not be processed. Please complete payment to restore full account access.
             </p>
         </div>
         <div>
-            <button id="btnRetryPaymentAlert" class="btn btn-primary">
-                <i class="fas fa-credit-card"></i> Pay Now / Reactivate
+            <button id="btnRenewSubscription" class="btn btn-primary" style="display: none;">
+                <i class="fas fa-redo"></i> Pay / Activate
             </button>
         </div>
     </div>
@@ -150,9 +150,6 @@
 
         <!-- Action Bar -->
         <div class="card-actions-bar">
-            <button id="btnRenewSubscription" class="btn btn-primary" style="display: none;">
-                <i class="fas fa-redo"></i> Renew / Reactivate Subscription
-            </button>
             <button id="btnCancelSubscription" class="btn btn-danger" style="display: none;">
                 <i class="fas fa-times-circle"></i> Cancel Subscription
             </button>
@@ -183,5 +180,5 @@
 </div>
 
 @section Scripts {
-    <script src="~/Views-JS/subscription.js"></script>
+    <script src="~/Views-JS/subscription.js?v=@DateTime.Now.Ticks"></script>
 }

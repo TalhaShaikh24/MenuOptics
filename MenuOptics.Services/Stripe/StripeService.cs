@@ -351,50 +351,6 @@ namespace MenuOptics.Services
             }
         }
 
-        public async Task<ResponseDto> RetryPaymentAsync(int effectiveUserId, int actualUserId, bool isParent, string requestBaseUrl)
-        {
-            var responseDto = new ResponseDto();
-
-            if (!isParent)
-            {
-                responseDto.Status = 403;
-                responseDto.ResponseMsg = "Only the restaurant owner can retry or manage payments.";
-                return responseDto;
-            }
-
-            using var connection = _context.CreateConnection();
-            connection.Open();
-
-            try
-            {
-                var parameters = new DynamicParameters();
-                parameters.Add("@UserId", effectiveUserId);
-                parameters.Add("@Action", "SELECT");
-
-                var user = await connection.QueryFirstOrDefaultAsync<GetUserDTO>(
-                    "sp_UserCRUD", parameters, commandType: CommandType.StoredProcedure);
-
-                _ = user.SubscriptionType ?? "starter";
-                return await CreateCheckoutSessionAsync(effectiveUserId, requestBaseUrl);
-            }
-            catch (SqlException sqlEx)
-            {
-                responseDto.Status = 400;
-                responseDto.ResponseMsg = sqlEx.Message;
-                return responseDto;
-            }
-            catch (Exception ex)
-            {
-                responseDto.Status = 500;
-                responseDto.ResponseMsg = $"{ex.Message}";
-                return responseDto;
-            }
-            finally
-            {
-                connection.Close();
-            }
-        }
-
         private SessionCreateOptions BuildSubscriptionSessionOptions(int userId, string successUrl, string cancelUrl, bool includePlanMetadata)
         {
             var metadata = new Dictionary<string, string>

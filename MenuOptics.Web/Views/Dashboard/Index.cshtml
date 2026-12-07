@@ -1,0 +1,128 @@
+@{
+    ViewData["Title"] = "Dashboard";
+    var restaurantName = User?.FindFirst("RestaurantName")?.Value;
+    if (string.IsNullOrWhiteSpace(restaurantName))
+    {
+        restaurantName = "Menu Optics";
+    }
+}
+
+<link href="~/css/customrangefilter.css" rel="stylesheet" />
+
+<div class="page-header">
+    <div class="header-text">
+        <h1>@restaurantName — Dashboard</h1>
+        <p>Overview of menu performance, revenue trends, food cost, and recent activity</p>
+    </div>
+    <div class="header-actions">
+        <a href="@Url.Action("Index", "Menu")" class="btn btn-outline">
+            <i class="fas fa-utensils"></i> Manage Menu
+        </a>
+        <a href="@Url.Action("Index", "MenuEngineeringInsights")" class="btn btn-primary">
+            <i class="fas fa-chart-pie"></i> Menu Insights
+        </a>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="filters">
+    <div id="dateRange" style="margin-left:auto"></div>
+</div>
+
+<div id="dashboardContent">
+    <!-- 1. Top KPI Cards -->
+    <div class="stats-grid dashboard-kpi-grid">
+        <div class="stat-card">
+            <div class="stat-content">
+                <div class="stat-info">
+                    <p class="stat-label">Total Revenue</p>
+                    <p class="stat-value" id="kpiRevenue">$0.00</p>
+                    <div class="stat-change"><span>Selected period sales</span></div>
+                </div>
+                <div class="stat-icon revenue"><i class="fas fa-dollar-sign"></i></div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-content">
+                <div class="stat-info">
+                    <p class="stat-label">Total Menu Sold</p>
+                    <p class="stat-value" id="kpiMenuSold">0</p>
+                    <div class="stat-change"><span>Items sold in period</span></div>
+                </div>
+                <div class="stat-icon orders"><i class="fas fa-concierge-bell"></i></div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-content">
+                <div class="stat-info">
+                    <p class="stat-label">Active Menu Items</p>
+                    <p class="stat-value" id="kpiActiveMenuItems">0</p>
+                    <div class="stat-change"><span>Active on menu</span></div>
+                </div>
+                <div class="stat-icon items"><i class="fas fa-utensils"></i></div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-content">
+                <div class="stat-info">
+                    <p class="stat-label">Avg. Food Cost</p>
+                    <p class="stat-value" id="kpiAvgFoodCost">$0.00</p>
+                    <div class="stat-change"><span>Avg. cost per item</span></div>
+                </div>
+                <div class="stat-icon active"><i class="fas fa-coins"></i></div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-content">
+                <div class="stat-info">
+                    <p class="stat-label">Active Ingredients</p>
+                    <p class="stat-value" id="kpiActiveIngredients">0</p>
+                    <div class="stat-change"><span>Currently active ingredients</span></div>
+                </div>
+                <div class="stat-icon users"><i class="fas fa-boxes"></i></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Full-Width Row: Current Year Revenue vs. Food Cost -->
+    <div class="dashboard-trend-row">
+        <div class="card chart-card">
+            <div class="card-header">
+                <h3><i class="fas fa-chart-area"></i>Revenue vs. Food Cost</h3>
+            </div>
+            <div class="card-content">
+                <div class="dashboard-chart-wrap">
+                    <canvas id="dashboardTrendChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 6/6 Split Row: Category-Wise Sales + Top Performing Dishes -->
+    <div class="dashboard-split-grid">
+        <div class="card chart-card">
+            <div class="card-header">
+                <h3><i class="fas fa-chart-pie"></i> Category-Wise Sales</h3>
+            </div>
+            <div class="card-content">
+                <div class="dashboard-category-wrap">
+                    <canvas id="dashboardCategoryChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3><i class="fas fa-trophy"></i> Top Performing Menus</h3>
+            </div>
+            <div class="card-content" id="topPerformersContainer">
+                <p style="color: #6b7280; font-size: 13.5px; margin: 0;">Loading top performing menus...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/customrangefilter.js"></script>
+    <script src="~/views-js/dashboard.js?v=@DateTime.Now.Ticks"></script>
+}

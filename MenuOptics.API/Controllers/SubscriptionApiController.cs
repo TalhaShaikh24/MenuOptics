@@ -82,8 +82,15 @@ namespace MenuOptics.Controllers.Api
             return StatusCode(response.Status, response);
         }
 
+        [HttpPost("CreateCheckout")]
+        public Task<IActionResult> CreateCheckout([FromBody] RenewSubscriptionRequestDto? dto)
+            => StartCheckoutSessionAsync(dto);
+
         [HttpPost("Renew")]
-        public async Task<IActionResult> Renew([FromBody] RenewSubscriptionRequestDto dto)
+        public Task<IActionResult> Renew([FromBody] RenewSubscriptionRequestDto? dto)
+            => StartCheckoutSessionAsync(dto);
+
+        private async Task<IActionResult> StartCheckoutSessionAsync(RenewSubscriptionRequestDto? dto)
         {
             if (IsVendorCreated)
             {
@@ -103,24 +110,8 @@ namespace MenuOptics.Controllers.Api
                 });
             }
 
-            var plan = string.IsNullOrWhiteSpace(dto?.Plan) ? "professional" : dto.Plan;
+            _ = string.IsNullOrWhiteSpace(dto?.Plan) ? "professional" : dto.Plan;
             var response = await _stripeService.CreateCheckoutSessionAsync(EffectiveUserId, RequestBaseUrl);
-            return StatusCode(response.Status, response);
-        }
-
-        [HttpPost("RetryPayment")]
-        public async Task<IActionResult> RetryPayment()
-        {
-            if (IsVendorCreated)
-            {
-                return StatusCode(400, new ResponseDto
-                {
-                    Status = 400,
-                    ResponseMsg = "Vendor managed restaurants have complimentary access."
-                });
-            }
-
-            var response = await _stripeService.RetryPaymentAsync(EffectiveUserId, ActualUserId, IsParent, RequestBaseUrl);
             return StatusCode(response.Status, response);
         }
     }

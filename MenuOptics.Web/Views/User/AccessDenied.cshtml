@@ -2,7 +2,7 @@
     Layout = "_LandingLayout";
     ViewData["Title"] = "Access Denied";
     bool isAuthenticated = User?.Identity?.IsAuthenticated ?? false;
-    string dashboardUrl = (User?.IsInRole("Restaurant") ?? false) ? (Url.Action("Index", "Menu") ?? "/Menu/Index") : (Url.Action("Index", "User") ?? "/User/Index");
+    string dashboardUrl = (User?.IsInRole("Restaurant") ?? false) ? (Url.Action("Index", "Dashboard") ?? "/Dashboard/Index") : (Url.Action("Index", "User") ?? "/User/Index");
 }
 
 <!-- ═════════════════════════════════════════════════════════════════

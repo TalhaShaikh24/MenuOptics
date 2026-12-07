@@ -81,6 +81,14 @@
             <!-- Navigation -->
             <nav class="sidebar-nav">
 
+                @if (User.IsInRole("Admin") || User.IsInRole("Restaurant"))
+                {
+                    <a href="@Url.Action("Index", "Dashboard")" class="nav-item @Html.IsActive("Dashboard", "Index")">
+                        <i class="fas fa-tachometer-alt"></i>
+                        <span>Dashboard</span>
+                    </a>
+                }
+
                 @if (User.IsInRole("Admin"))
                 {
                     <!-- Admin: Management Group -->

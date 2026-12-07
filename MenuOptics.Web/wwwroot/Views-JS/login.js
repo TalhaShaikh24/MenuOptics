@@ -114,7 +114,7 @@ $(document).ready(function () {
                 debugger
                 var redirectUrl = response.data.role.includes('Admin')
                     ? '/User/Index'
-                    : '/Menu/Index';
+                    : '/Dashboard/Index';
 
                 // Keep the button spinning while waiting for the redirect
                 setTimeout(function () {
@@ -219,7 +219,7 @@ $(document).ready(function () {
 
                 var redirectUrl = (response.data.roles && response.data.role.includes('Admin'))
                     ? '/User/Index'
-                    : '/Menu/Index';
+                    : '/Dashboard/Index';
 
                 setTimeout(function () {
                     window.location.href = redirectUrl;

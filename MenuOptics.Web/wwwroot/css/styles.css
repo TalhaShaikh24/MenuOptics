@@ -5730,3 +5730,145 @@ body:has(#savePolicyBtn) .editor-container {
 button#btnOpenMenuAuditModal {
     display: none !important;
 }*/
+
+/* ==================== DASHBOARD ==================== */
+.dashboard-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 32px;
+}
+
+.dashboard-kpi-grid .stat-card {
+    padding: 18px 16px;
+    min-width: 0;
+}
+
+.dashboard-kpi-grid .stat-content {
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.dashboard-kpi-grid .stat-info {
+    min-width: 0;
+    flex: 1;
+}
+
+.dashboard-kpi-grid .stat-label {
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dashboard-kpi-grid .stat-value {
+    font-size: 24px;
+    margin: 4px 0 6px 0;
+}
+
+.dashboard-kpi-grid .stat-change {
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: #6b7280;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+}
+
+.dashboard-kpi-grid .stat-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    flex-shrink: 0;
+}
+
+.dashboard-kpi-grid .stat-icon i {
+    font-size: 16px;
+}
+
+@media (max-width: 1150px) {
+    .dashboard-kpi-grid {
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+}
+
+.dashboard-trend-row {
+    margin-bottom: 24px;
+}
+
+.dashboard-split-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    margin-bottom: 24px;
+    align-items: stretch;
+}
+
+.dashboard-chart-wrap {
+    position: relative;
+    height: 300px;
+    width: 100%;
+}
+
+.dashboard-category-wrap {
+    position: relative;
+    height: 320px;
+    width: 100%;
+}
+
+.top-performer-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 0;
+    border-bottom: 1px solid #f3f4f6;
+}
+
+.top-performer-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.top-performer-rank {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: #fff7ed;
+    color: #f08d11;
+    font-weight: 700;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.top-performer-meta {
+    font-size: 12px;
+    color: #6b7280;
+    margin-top: 2px;
+}
+
+.top-performer-right {
+    text-align: right;
+    flex-shrink: 0;
+}
+
+.top-performer-revenue {
+    font-weight: 700;
+    font-size: 14px;
+    color: #111827;
+}
+
+.top-performer-margin {
+    font-size: 12px;
+    color: #059669;
+    font-weight: 600;
+}
+
+@media (max-width: 1100px) {
+    .dashboard-split-grid {
+        grid-template-columns: 1fr;
+    }
+}
